@@ -122,10 +122,11 @@ class MainActivity : Activity() {
     private fun aviso(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 
     private var roda: ProgressBar? = null
+    private var botaoLogin: Neon.Botao? = null
     /** roda f fora da tela e depois chama pronto com o resultado */
     private fun <T> trabalha(f: () -> T, pronto: (T) -> Unit) {
-        ocupado = true; roda?.visibility = View.VISIBLE; esconde()
-        thread { val r = f(); ui.post { ocupado = false; roda?.visibility = View.GONE; if (!isFinishing) pronto(r) } }
+        ocupado = true; roda?.visibility = View.VISIBLE; botaoLogin?.espera(true); esconde()
+        thread { val r = f(); ui.post { ocupado = false; roda?.visibility = View.GONE; botaoLogin?.espera(false); if (!isFinishing) pronto(r) } }
     }
 
     private fun copia(s: String, oQue: String = "Chave copiada") {
@@ -147,35 +148,37 @@ class MainActivity : Activity() {
 
     // ================================================================ entrar
     private fun login() {
-        tela.removeAllViews()
-        val sv = ScrollView(this).apply { isFillViewport = true }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(d(26), d(40), d(26), d(30)) }
-        sv.addView(col); tela.addView(sv)
+        tela.removeAllViews(); roda = null
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(26), d(32), d(26), d(40)) }
+        // fundo roxo até embaixo, ondas neon no pé e o conteúdo no meio da tela
+        tela.addView(Neon.tela(this, col), FrameLayout.LayoutParams(-1, -1))
         col.addView(ImageView(this).apply { setImageResource(R.drawable.logo_soundbeat) }, lp(d(130), d(130), 6))
         col.addView(txt("Chaves do SoundBeat", 25f, INK, true).apply { gravity = Gravity.CENTER }, lp(-1, -2, 4))
         col.addView(txt("Entre com a sua conta de administrador", 14f, SOFT).apply { gravity = Gravity.CENTER }, lp(-1, -2, 24))
         val email = campo("E-mail", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, Fb.email)
         val senha = campo("Senha", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        col.addView(email, lp(-1, -2, 12)); col.addView(senha, lp(-1, -2, 8))
-        val msg = txt("", 13f, ERRO).apply { gravity = Gravity.CENTER; visibility = View.GONE }
-        col.addView(msg, lp(-1, -2, 8))
-        roda = ProgressBar(this).apply { visibility = View.GONE; indeterminateTintList = ColorStateList.valueOf(ACC) }
-        col.addView(roda, lp(d(36), d(36), 8))
-        fun erro(s: String) { msg.text = s; msg.visibility = View.VISIBLE }
+        col.addView(Neon.caixa(this, email, R.drawable.ic_email), lp(-1, -2, 12))
+        col.addView(Neon.caixa(this, senha, R.drawable.ic_lock, senha = true), lp(-1, -2, 4))
+        val msg = Neon.Aviso(this)
+        col.addView(msg, lp(-1, -2, 14).apply { topMargin = d(10) })
+        fun erro(s: String) = msg.erro(s)
         if (!Fb.configurado) erro(Fb.problemaConfig)
-        col.addView(botao("Entrar") {
+        botaoLogin = Neon.Botao(this, "Entrar") {
+            if (ocupado) return@Botao
             val e = email.text.toString().trim(); val s = senha.text.toString()
-            if (e.isEmpty() || s.isEmpty()) { erro("Coloca o e-mail e a senha."); return@botao }
-            msg.visibility = View.GONE
+            if (e.isEmpty() || s.isEmpty()) { erro("Coloca o e-mail e a senha."); return@Botao }
+            msg.some()
             trabalha({ Fb.entrar(e, s) }) { r -> if (r != null) erro(r) else principal() }
-        }, lp(-1, -2, 14))
+        }
+        col.addView(botaoLogin, lp(-1, -2, 16).apply { topMargin = d(4) })
     }
 
     // ================================================================ tela principal
     private lateinit var conteudo: LinearLayout
 
     private fun principal() {
-        tela.removeAllViews()
+        tela.removeAllViews(); botaoLogin = null
+        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0A0A0A")
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tela.addView(col)
 
