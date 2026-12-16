@@ -143,7 +143,7 @@ object Fb {
         min <= 0 -> "menos de 1 min"
         min < 60 -> "$min min"
         min < 24 * 60 -> if (min % 60 == 0L) "${min / 60} h" else "${min / 60} h ${min % 60} min"
-        else -> { val d = min / (24 * 60); val h = (min % (24 * 60)) / 60; if (h == 0L) "$d dias" else "$d dias $h h" }
+        else -> { val d = min / (24 * 60); val h = (min % (24 * 60)) / 60; val nd = if (d == 1L) "1 dia" else "$d dias"; if (h == 0L) nd else "$nd $h h" }
     }
 
     /** hora certa (a do servidor, se já veio alguma resposta) */
