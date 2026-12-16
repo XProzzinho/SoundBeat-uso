@@ -1,0 +1,67 @@
+name: Gerar APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      # avisa (sem mostrar os valores) se as configurações do Firebase faltam ou estão no formato errado
+      - name: Conferir Firebase
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          if [ -z "$FIREBASE_API_KEY" ] || [ -z "$FIREBASE_PROJECT_ID" ]; then
+            echo "::warning::Sem FIREBASE_API_KEY ou FIREBASE_PROJECT_ID nos Secrets deste repositório: o app abre, mas não consegue entrar."
+          elif [ "${FIREBASE_API_KEY#AIza}" = "$FIREBASE_API_KEY" ]; then
+            echo "::warning::FIREBASE_API_KEY não é a Chave de API da Web (ela começa com AIza). O login vai dar erro."
+          else
+            echo "Firebase configurado."
+          fi
+
+      - name: Compilar
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon -PversionCode=${{ github.run_number }} 2>&1 | tee build.log || {
+            grep -E "^e: |error:" build.log | head -30 | sed 's/^/::error::/'
+            exit 1
+          }
+
+      - name: Renomear APK
+        run: cp app/build/outputs/apk/release/app-release.apk SoundBeatChaves.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoundBeatChaves
+          path: SoundBeatChaves.apk
+
+      - name: Publicar download
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: SB Chaves v1.${{ github.run_number }}
+          files: SoundBeatChaves.apk
+          make_latest: true
