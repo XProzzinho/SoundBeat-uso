@@ -320,6 +320,19 @@ class MainActivity : Activity() {
         filtros.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         filtros.addView(pequeno("Atualizar") { chaves = null; contas = null; carrega() })
         conteudo.addView(filtros, lp(-1, -2, 10))
+        val ruins = todas.filter { it.defeito != null }
+        if (ruins.isNotEmpty()) {
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD2, 14, 1, AMARELO); setPadding(d(16), d(12), d(16), d(12)) }
+            card.addView(txt(if (ruins.size == 1) "1 chave não funciona no SoundBeat" else "${ruins.size} chaves não funcionam no SoundBeat", 15f, AMARELO, true))
+            card.addView(txt("Foram feitas à mão com algum campo errado (${ruins.first().defeito}). " +
+                "Toque em Consertar para elas passarem a funcionar, com o mesmo prazo.", 13f, INK), lp(-1, -2, 8))
+            card.addView(pequeno("Consertar") {
+                trabalha({ Fb.consertar(ruins) }) { erro ->
+                    if (erro != null) aviso(erro) else { aviso("Chaves consertadas"); chaves = null; contas = null; carrega() }
+                }
+            })
+            conteudo.addView(card, lp(-1, -2, 12))
+        }
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun mostra() {
             lista.removeAllViews()
@@ -340,7 +353,11 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
         val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         l1.addView(txt(k.id, 15f, INK, true, mono = true), LinearLayout.LayoutParams(0, -2, 1f))
-        l1.addView(txt(if (k.usada) "Usada" else "Livre", 12f, if (k.usada) SOFT else VERDE, true))
+        l1.addView(when {
+            k.defeito != null -> txt("Com defeito", 12f, AMARELO, true)
+            k.usada -> txt("Usada", 12f, SOFT, true)
+            else -> txt("Livre", 12f, VERDE, true)
+        })
         card.addView(l1)
         val partes = mutableListOf(Fb.prazo(k.dias))
         if (k.nota.isNotBlank()) partes += k.nota

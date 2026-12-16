@@ -39,7 +39,7 @@ object Fb {
     private fun p() = ctx.getSharedPreferences("sb_chaves", Context.MODE_PRIVATE)
 
     val email: String get() = p().getString("email", "") ?: ""
-    private val uid: String get() = p().getString("uid", "") ?: ""
+    val uid: String get() = p().getString("uid", "") ?: ""
     val logado: Boolean get() = !p().getString("refresh", "").isNullOrBlank()
     fun sair() = p().edit().clear().apply()
 
@@ -68,7 +68,10 @@ object Fb {
         val (cod, _) = req("GET", "$BASE/admins/$uid", null, t)
         return when (cod) {
             200 -> null
-            403, 404 -> "Essa conta não é administradora. No Firestore, crie o documento admins/{UID} com o UID desta conta (veja o README)."
+            404 -> "Essa conta ainda não é administradora. No Firestore, na coleção admins, o ID do documento tem que ser " +
+                "exatamente este UID: $uid"
+            403 -> "O banco não deixou conferir a conta. No Firebase, em Firestore Database > Regras, cole as regras do " +
+                "SoundBeat e toque em Publicar. Seu UID: $uid"
             -1 -> "Sem internet. Confere a conexão e tenta de novo."
             else -> "Não deu para conferir a conta agora ($cod). Tenta de novo."
         }
@@ -108,7 +111,10 @@ object Fb {
 
     // ================================================================ dados
     class Chave(val id: String, val usada: Boolean, val dias: Long, val nota: String, val criadaEm: Long,
-                val email: String, val usadaEm: Long)
+                val email: String, val usadaEm: Long, val defeito: String? /* chave feita à mão com campo errado */)
+
+    /** "sb-ab12 cd34" -> "SB-AB12CD34", do mesmo jeito que o SoundBeat lê o que a pessoa digita */
+    fun normaliza(chave: String) = chave.trim().uppercase().replace(Regex("\\s+"), "")
 
     class Conta(val uid: String, val email: String, val chave: String, val ativa: Boolean, val dias: Long,
                 val vence: Long /* 0 = vitalício */, val criadaEm: Long)
@@ -154,8 +160,16 @@ object Fb {
         val (docs, erro) = lista("chaves")
         if (docs == null) return null to erro
         return docs.map {
-            Chave(id(it), bool(it, "usada") == true, num(it, "dias") ?: 0, str(it, "nota"),
-                data(it, "criadaEm") ?: 0, str(it, "email"), data(it, "usadaEm") ?: 0)
+            val usada = bool(it, "usada")
+            val livre = str(it, "uid").isBlank()
+            val defeito = when {
+                id(it) != normaliza(id(it)) -> "o nome da chave tem letra minúscula ou espaço"
+                usada == null && livre -> "o campo usada não está como verdadeiro/falso (boolean)"
+                campo(it, "dias") != null && num(it, "dias") == null -> "o campo dias não está como número"
+                else -> null
+            }
+            Chave(id(it), usada == true, num(it, "dias") ?: str(it, "dias").trim().toLongOrNull() ?: 0, str(it, "nota"),
+                data(it, "criadaEm") ?: 0, str(it, "email"), data(it, "usadaEm") ?: 0, if (livre) defeito else null)
         }.sortedByDescending { it.criadaEm } to null
     }
 
@@ -194,6 +208,30 @@ object Fb {
             if (cod != 409 && cod != 400) return null to erro
         }
         return null to "Não deu para criar as chaves agora. Tenta de novo."
+    }
+
+    /** conserta chaves feitas à mão: usada = false (boolean), dias como número e o nome em maiúsculas sem espaço */
+    fun consertar(lista: List<Chave>): String? {
+        val escritas = JSONArray()
+        for (k in lista) {
+            val certo = normaliza(k.id)
+            val campos = JSONObject().put("usada", b(false)).put("dias", n(k.dias))
+            if (k.nota.isNotBlank()) campos.put("nota", s(k.nota))
+            if (certo != k.id) {
+                // cria com o nome certo e apaga a errada (o ID do documento não muda)
+                escritas.put(JSONObject()
+                    .put("update", JSONObject().put("name", "$DOCS/chaves/$certo").put("fields", campos))
+                    .put("updateTransforms", JSONArray().put(hora("criadaEm")))
+                    .put("currentDocument", JSONObject().put("exists", false)))
+                escritas.put(JSONObject().put("delete", "$DOCS/chaves/${k.id}"))
+            } else {
+                escritas.put(JSONObject()
+                    .put("update", JSONObject().put("name", "$DOCS/chaves/$certo").put("fields", campos))
+                    .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("usada").put("dias")))
+                    .put("currentDocument", JSONObject().put("exists", true)))
+            }
+        }
+        return commit(escritas).second
     }
 
     fun apagarChave(id: String): String? =
