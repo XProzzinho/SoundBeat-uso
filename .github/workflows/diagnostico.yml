@@ -1,0 +1,39 @@
+name: Diagnostico abrir
+
+on:
+  push:
+    branches: [diagnostico-abrir]
+
+jobs:
+  abrir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Baixar APK publicado
+        run: curl -sL -o painel.apk https://github.com/XProzzinho/SoundBeat-uso/releases/latest/download/SoundBeatChaves.apk && ls -la painel.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r painel.apk
+            adb logcat -c
+            adb shell am start -W -n com.geanalves.soundbeatchaves/.MainActivity
+            sleep 15
+            adb shell screencap -p /sdcard/tela.png
+            adb pull /sdcard/tela.png tela.png
+            adb logcat -d > logcat.txt
+            grep -E "FATAL|AndroidRuntime|soundbeatchaves" logcat.txt | head -80 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostico
+          path: |
+            tela.png
+            logcat.txt
