@@ -507,6 +507,31 @@ class MainActivity : Activity() {
             background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12))
         }, lp(-1, -2, 4))
 
+        // mensagem para todo mundo que usa o SoundBeat
+        conteudo.addView(titulo("MENSAGEM PARA TODOS"))
+        val msg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
+        val atual = txt("Carregando…", 13f, SOFT)
+        msg.addView(txt("Aparece uma vez no SoundBeat de cada pessoa (ex.: versão nova, manutenção).", 12f, SOFT))
+        msg.addView(atual.apply { setPadding(0, d(10), 0, d(10)) })
+        val bts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        bts.addView(pilula("Escrever mensagem", true) { escreveAviso() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
+        val apaga = pilula("Apagar", false) {
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Apagar a mensagem?")
+                .setMessage("Quem ainda não viu não vai ver mais.")
+                .setPositiveButton("Apagar") { _, _ -> trabalha({ Fb.mandaAviso("") }) { e -> if (e != null) aviso(e) else { aviso("Mensagem apagada"); principal() } } }
+                .setNegativeButton("Cancelar", null).show()
+        }
+        bts.addView(apaga, LinearLayout.LayoutParams(0, -2, 1f))
+        msg.addView(bts)
+        conteudo.addView(msg, lp(-1, -2, 4))
+        thread {
+            val a = Fb.aviso()
+            ui.post {
+                if (a == null) { atual.text = "Nenhuma mensagem no ar agora."; apaga.visibility = View.GONE }
+                else { atual.text = "No ar desde ${Fb.dataHora(a.second)}:\n“${a.first}”"; atual.setTextColor(INK); atual.maxLines = 8 }
+            }
+        }
+
         // aviso de conta nova
         conteudo.addView(titulo("AVISOS"))
         val ligado = Aviso.ligado(this)
@@ -518,6 +543,19 @@ class MainActivity : Activity() {
             addView(t, LinearLayout.LayoutParams(0, -2, 1f))
             addView(pilula(if (ligado) "Ligado" else "Desligado", ligado) { Aviso.muda(this@MainActivity, !ligado); principal() })
         }, lp(-1, -2, 4))
+    }
+
+    private fun escreveAviso() {
+        val et = campo("Ex.: Saiu versão nova! Atualize em SoundBeat › Atualização", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE, "")
+        et.isSingleLine = false; et.minLines = 3; et.maxLines = 6
+        val box = FrameLayout(this).apply { setPadding(d(20), d(8), d(20), 0); addView(et) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Mensagem para todos")
+            .setMessage("Vai aparecer uma vez no SoundBeat de cada pessoa.").setView(box)
+            .setPositiveButton("Mandar") { _, _ ->
+                val t = et.text.toString().trim().take(400)
+                if (t.isEmpty()) { aviso("Escreve a mensagem"); return@setPositiveButton }
+                trabalha({ Fb.mandaAviso(t) }) { e -> if (e != null) aviso(e) else { aviso("Mensagem enviada"); principal() } }
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun opcoesConta(c: Fb.Conta) {

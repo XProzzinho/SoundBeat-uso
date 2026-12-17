@@ -211,6 +211,21 @@ object Fb {
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("nota")))
         .put("currentDocument", JSONObject().put("exists", true)))).second
 
+    // ================================================================ aviso para todos (aparece no SoundBeat)
+    /** o aviso que está valendo agora: (texto, quando foi escrito) ou null */
+    fun aviso(): Pair<String, Long>? {
+        val t = token() ?: return null
+        val (cod, j) = req("GET", "$BASE/avisos/geral", null, t)
+        if (cod != 200) return null
+        val texto = str(j, "texto"); if (texto.isBlank()) return null
+        return texto to (num(j, "versao") ?: 0L)
+    }
+    /** escreve o aviso (texto vazio = apaga). Cada aviso novo aparece uma vez para cada pessoa */
+    fun mandaAviso(texto: String): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/avisos/geral")
+            .put("fields", JSONObject().put("texto", s(texto)).put("versao", n(System.currentTimeMillis())).put("de", s(email))))
+        .put("updateTransforms", JSONArray().put(hora("em"))))).second
+
     fun ativar(c: Conta, ativa: Boolean): String? = commit(JSONArray().put(JSONObject()
         .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("ativa", b(ativa))))
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("ativa")))
