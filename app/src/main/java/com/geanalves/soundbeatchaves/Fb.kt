@@ -152,6 +152,9 @@ object Fb {
     /** hora certa (a do servidor, se já veio alguma resposta) */
     fun agora(): Long = System.currentTimeMillis() + diferenca
 
+    /** quantos dias de uso ainda faltam (o mesmo número do contador no SoundBeat) */
+    fun diasQueFaltam(c: Conta): Long = ((c.vence - agora() + DIA - 1) / DIA).coerceAtLeast(0)
+
     fun vencida(c: Conta) = c.vence > 0 && agora() >= c.vence
 
     fun prazo(dias: Long) = when {
