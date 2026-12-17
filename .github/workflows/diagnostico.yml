@@ -23,22 +23,24 @@ jobs:
           disable-animations: true
           script: |
             adb install -r painel.apk
+            adb shell pm grant com.geanalves.soundbeatchaves android.permission.POST_NOTIFICATIONS || true
             adb shell am start -W -n com.geanalves.soundbeatchaves/.MainActivity
             sleep 6
             adb shell am force-stop com.geanalves.soundbeatchaves
             adb root || true
-            sleep 3
+            sleep 5
+            adb wait-for-device
             printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>\n<string name="refresh">teste</string>\n<string name="email">dono@teste.com</string>\n<string name="uid">abc</string>\n</map>\n' > sb.xml
             adb push sb.xml /data/data/com.geanalves.soundbeatchaves/shared_prefs/sb_chaves.xml
-            adb shell chmod 666 /data/data/com.geanalves.soundbeatchaves/shared_prefs/sb_chaves.xml || true
+            adb shell 'U=$(stat -c %u /data/data/com.geanalves.soundbeatchaves); chown $U:$U /data/data/com.geanalves.soundbeatchaves/shared_prefs/sb_chaves.xml; ls -la /data/data/com.geanalves.soundbeatchaves/shared_prefs/'
             adb logcat -c
             adb shell am start -W -n com.geanalves.soundbeatchaves/.MainActivity
             sleep 20
+            adb shell pidof com.geanalves.soundbeatchaves || echo "PROCESSO MORREU"
             adb shell screencap -p /sdcard/tela.png
             adb pull /sdcard/tela.png tela.png
             adb logcat -d > logcat.txt
             grep -E -A30 "FATAL EXCEPTION" logcat.txt | head -80 || true
-            grep -E "ANR in|soundbeatchaves.*(died|crash)" logcat.txt | head || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
