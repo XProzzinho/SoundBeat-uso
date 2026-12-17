@@ -13,8 +13,21 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Baixar APK publicado
-        run: curl -sL -o painel.apk https://github.com/XProzzinho/SoundBeat-uso/releases/latest/download/SoundBeatChaves.apk && ls -la painel.apk
+      - uses: actions/checkout@v4
+        with:
+          ref: conserta-abrir
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Compilar o conserto
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: gradle assembleRelease --no-daemon -PversionCode=999 && cp app/build/outputs/apk/release/app-release.apk painel.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
