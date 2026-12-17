@@ -262,6 +262,14 @@ class MainActivity : Activity() {
         else -> "Vence em ${Fb.data(c.vence)}"
     }
 
+    /** "vitalício" em dourado, com o símbolo do infinito pequeno na frente */
+    private fun dourado(v: TextView, altura: Int) {
+        v.setTextColor(Color.parseColor("#E9BC55"))
+        v.paint.shader = android.graphics.LinearGradient(0f, 0f, 0f, v.lineHeight.toFloat(), intArrayOf(Color.parseColor("#FFE9A8"), Color.parseColor("#E9BC55"), Color.parseColor("#C8922E")), null, android.graphics.Shader.TileMode.CLAMP)
+        val img = getDrawable(R.drawable.infinito_ouro)!!.apply { setBounds(0, 0, d(altura) * intrinsicWidth / intrinsicHeight, d(altura)) }
+        v.setCompoundDrawables(img, null, null, null); v.compoundDrawablePadding = d(6); v.gravity = Gravity.CENTER_VERTICAL
+    }
+
     private fun abaContas() {
         val todas = contas ?: return
         val online = todas.count { Fb.online(it) }
@@ -394,7 +402,7 @@ class MainActivity : Activity() {
         }
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(6), d(16), d(6)) }
         info.addView(infoLinha("Situação", st, cor))
-        info.addView(infoLinha("Acesso", textoPrazo(c)))
+        info.addView(infoLinha("Acesso", textoPrazo(c)).also { if (c.vence <= 0) dourado((it as LinearLayout).getChildAt(1) as TextView, 11) })
         info.addView(infoLinha("Conta desde", if (c.criadaEm > 0) Fb.dataHora(c.criadaEm) else "—"))
         info.addView(infoLinha("Última vez online", if (c.visto > 0) Fb.dataHora(c.visto) else "Nunca"))
         info.addView(infoLinha("Aparelho", c.aparelho.ifBlank { "—" }))
