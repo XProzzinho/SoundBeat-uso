@@ -560,13 +560,14 @@ class MainActivity : Activity() {
         conteudo.addView(card, lp(-1, -2, 8))
     }
     /** a lista de anúncios dos gerais (alvo = null) ou de um cliente, com o botão de pôr */
-    private fun listaAnuncios(alvo: String?, an: Fb.Anuncios, botaoPor: String) {
-        for (a in an.ids) {
+    private fun listaAnuncios(alvo: String?, an: Fb.Anuncios, canto: Boolean, botaoPor: String) {
+        val ids = if (canto) an.cantos else an.ids
+        for (a in ids) {
             val parado = a in an.parados
             cartaoAnuncio(miniatura(a, !parado), !parado, if (alvo == null) "Ele sai de todos os clientes." else "Ele sai da TV desse cliente.",
-                { mudaAnuncio { Fb.paraAnuncio(alvo, a, !parado) } }, { mudaAnuncio { Fb.apagaAnuncio(alvo, a) } })
+                { mudaAnuncio { Fb.paraAnuncio(alvo, a, !parado) } }, { mudaAnuncio { Fb.apagaAnuncio(alvo, a, canto) } })
         }
-        if (an.ids.size < MAX_ANUNCIOS) conteudo.addView(botao(botaoPor) { escolheImagens(alvo) }, lp(-1, -2, 18).apply { topMargin = d(4) })
+        if (ids.size < MAX_ANUNCIOS) conteudo.addView(botao(botaoPor) { escolheImagens(alvo, canto) }, lp(-1, -2, 18).apply { topMargin = d(4) })
     }
     private fun paragrafo(s: String) = conteudo.addView(txt(s, 14f, SOFT).apply { setPadding(d(4), d(2), d(4), d(14)) }, lp(-1, -2))
 
@@ -575,9 +576,12 @@ class MainActivity : Activity() {
         val aberto = cliente?.let { id -> clientes.firstOrNull { it.id == id } }
         if (aberto != null) { telaCliente(aberto, g); return }
         cliente = null
-        conteudo.addView(titulo("PARA TODOS"))
-        paragrafo("Passam na TV de todos os clientes, e de quem instalar depois, por uns 10 segundos a cada troca de música.")
-        listaAnuncios(null, g, "+ Pôr anúncio para todos")
+        conteudo.addView(titulo("PARA TODOS · TELA CHEIA"))
+        paragrafo("Passam na TV de todos os clientes, e de quem instalar depois, por uns 8 segundos a cada troca de música.")
+        listaAnuncios(null, g, false, "+ Pôr na tela cheia de todos")
+        conteudo.addView(titulo("PARA TODOS · CANTO DO VÍDEO"))
+        paragrafo("Pequeno, em cima, à esquerda: 20 segundos a cada 2 minutos de vídeo." + if (g.cantos.isEmpty()) " Sem nenhum aqui, o canto usa os da tela cheia." else "")
+        listaAnuncios(null, g, true, "+ Pôr no canto de todos")
 
         val antigos = beatplay.anuncios.filter { !it.pronto }
         if (antigos.isNotEmpty()) {
@@ -617,7 +621,7 @@ class MainActivity : Activity() {
         l.addView(txt(c.codigo, 13f, ACC, true))
         card.addView(l)
         card.addView(txt(vistoCliente(c), 13f, if (c.online) VERDE else SOFT).apply { setPadding(0, d(3), 0, 0) })
-        val n = c.anuncios.ids.size
+        val n = c.anuncios.ids.size + c.anuncios.cantos.size
         card.addView(txt(listOf(c.aparelho, if (n == 0) "só os gerais" else if (n == 1) "1 anúncio próprio" else "$n anúncios próprios").filter { it.isNotBlank() }.joinToString(" · "), 12f, SOFT).apply { setPadding(0, d(2), 0, 0) })
         toque(card) { cliente = c.id; principal() }
         return card
@@ -634,10 +638,18 @@ class MainActivity : Activity() {
         if (c.criado > 0) info.addView(infoLinha("Cliente desde", Fb.data(c.criado)))
         conteudo.addView(info, lp(-1, -2, 10))
         conteudo.addView(pequeno(if (c.nome.isBlank()) "✎  Dar um nome" else "✎  Mudar o nome") { pedeNomeCliente(c) }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = d(14) })
-        conteudo.addView(titulo("ANÚNCIOS SÓ DESTE CLIENTE"))
+        conteudo.addView(titulo("SÓ DESTE CLIENTE · TELA CHEIA"))
         val ng = g.ids.count { it !in g.parados }
-        paragrafo("Revezam com os gerais (" + (if (ng == 1) "1 passando" else "$ng passando") + ").")
-        listaAnuncios(c.id, c.anuncios, "+ Pôr anúncio para este cliente")
+        paragrafo("Na troca de música, por uns 8 segundos. Revezam com os gerais (" + (if (ng == 1) "1 passando" else "$ng passando") + ").")
+        listaAnuncios(c.id, c.anuncios, false, "+ Pôr na tela cheia")
+        conteudo.addView(titulo("SÓ DESTE CLIENTE · CANTO DO VÍDEO"))
+        val nc = g.cantos.count { it !in g.parados }
+        paragrafo("Pequeno, em cima, à esquerda: 20 segundos a cada 2 minutos de vídeo." + when {
+            g.cantos.isNotEmpty() -> " Revezam com os gerais do canto (" + (if (nc == 1) "1 passando" else "$nc passando") + ")."
+            c.anuncios.cantos.isEmpty() -> " Sem nenhum aqui, o canto usa os da tela cheia."
+            else -> ""
+        })
+        listaAnuncios(c.id, c.anuncios, true, "+ Pôr no canto do vídeo")
         conteudo.addView(pequeno("Tirar da lista", ERRO) {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Tirar ${c.nome.ifBlank { c.codigo }} da lista?")
                 .setMessage("Apaga o nome e os anúncios dele. Se ele ainda usa o BeatPlay, volta a aparecer sem nome e continua com os gerais.")
@@ -655,9 +667,9 @@ class MainActivity : Activity() {
 
     private val PEDE_IMAGEM = 7
     private fun notas() = getSharedPreferences("sb_anuncios", MODE_PRIVATE)
-    private fun escolheImagens(alvo: String?) {
+    private fun escolheImagens(alvo: String?, canto: Boolean) {
         // guarda pra quem é: o Android pode fechar o painel enquanto a galeria está aberta
-        notas().edit().putString("alvo", alvo ?: "todos").commit()
+        notas().edit().putString("alvo", alvo ?: "todos").putBoolean("canto", canto).commit()
         try {
             startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), "Escolha as imagens"), PEDE_IMAGEM)
@@ -669,9 +681,11 @@ class MainActivity : Activity() {
         if (pedido != PEDE_IMAGEM || resultado != RESULT_OK || dados == null || !Fb.logado) return
         val guardado = notas().getString("alvo", null) ?: return
         val alvo = if (guardado == "todos") null else guardado
+        val canto = notas().getBoolean("canto", false)
         val varias = dados.clipData
         val todas = if (varias != null) (0 until varias.itemCount).mapNotNull { varias.getItemAt(it).uri } else listOfNotNull(dados.data)
-        val tem = (if (alvo == null) gerais?.ids else clientes.firstOrNull { it.id == alvo }?.anuncios?.ids)?.size ?: 0
+        val la = if (alvo == null) gerais else clientes.firstOrNull { it.id == alvo }?.anuncios
+        val tem = (if (canto) la?.cantos else la?.ids)?.size ?: 0
         val cabem = (MAX_ANUNCIOS - tem).coerceAtLeast(0)
         if (todas.size > cabem) aviso("Cabem no máximo $MAX_ANUNCIOS anúncios")
         aba = Aba.ANUNCIOS; detalhe = null; cliente = alvo
@@ -680,7 +694,7 @@ class MainActivity : Activity() {
             for (u in todas.take(cabem)) {   // uma por vez: cada envio fica pequeno
                 val b = preparaImagem(u)
                 if (b == null) { erro = "Não consegui abrir uma das imagens"; continue }
-                val e = Fb.poeAnuncios(alvo, listOf(b)); if (e != null) { erro = e; break }
+                val e = Fb.poeAnuncios(alvo, listOf(b), canto); if (e != null) { erro = e; break }
             }
             erro
         }) { erro -> aviso(erro ?: if (alvo == null) "Pronto! Vai passar em todos os clientes" else "Pronto! Vai passar só nesse cliente"); principal(); carregaAnuncios() }

@@ -238,7 +238,7 @@ object Fb {
 
     // ================================================================ anúncios da TV (pela internet, em todos os BeatPlay)
     /** um lugar que tem anúncios: os gerais (todos os aparelhos) ou um cliente */
-    class Anuncios(val ids: List<String>, val parados: Set<String>, val prontos: Boolean)
+    class Anuncios(val ids: List<String>, val cantos: List<String>, val parados: Set<String>, val prontos: Boolean)
     /** um BeatPlay instalado */
     class Cliente(val id: String, val nome: String, val aparelho: String, val versao: String, val tvs: Long,
                   val criado: Long, val visto: Long, val anuncios: Anuncios) {
@@ -252,7 +252,8 @@ object Fb {
         return (0 until a.length()).map { a.getJSONObject(it).optString("stringValue") }.filter { it.isNotEmpty() }
     }
     private fun nomeAlvo(cliente: String?) = if (cliente == null) "$DOCS/config/anuncios" else "$DOCS/clientes/$cliente"
-    private fun campoAlvo(cliente: String?) = if (cliente == null) "gerais" else "anuncios"
+    /** tela cheia (na troca de música) ou canto (pequeno, durante o vídeo) */
+    private fun campoAlvo(cliente: String?, canto: Boolean) = if (canto) "cantos" else if (cliente == null) "gerais" else "anuncios"
 
     /** gerais + clientes, ou a mensagem de erro */
     fun anunciosEClientes(): Triple<Anuncios?, List<Cliente>, String?> {
@@ -262,9 +263,9 @@ object Fb {
         val (docs, erro) = lista("clientes")
         if (docs == null) return Triple(null, emptyList(), if (erro != null && erro.startsWith("O banco")) "Falta colar as regras novas no Firebase (Firestore Database > Regras > Publicar)." else erro)
         val cl = docs.map { Cliente(id(it), str(it, "nome"), str(it, "aparelho"), str(it, "versao"), num(it, "tvs") ?: 0, data(it, "criadoEm") ?: 0, data(it, "vistoEm") ?: 0,
-            Anuncios(textos(it, "anuncios"), textos(it, "parados").toSet(), true)) }
+            Anuncios(textos(it, "anuncios"), textos(it, "cantos"), textos(it, "parados").toSet(), true)) }
             .sortedWith(compareByDescending<Cliente> { it.online }.thenByDescending { it.visto })
-        return Triple(Anuncios(textos(g, "gerais"), textos(g, "parados").toSet(), bool(g, "prontos") == true), cl, null)
+        return Triple(Anuncios(textos(g, "gerais"), textos(g, "cantos"), textos(g, "parados").toSet(), bool(g, "prontos") == true), cl, null)
     }
 
     private fun pastaFotos() = java.io.File(ctx.filesDir, "anuncios").apply { mkdirs() }
@@ -286,7 +287,7 @@ object Fb {
         .put(op, JSONObject().put("values", JSONArray(ids.map { s(it) })))
 
     /** põe imagens (JPEG) nos gerais (cliente = null) ou num cliente só */
-    fun poeAnuncios(cliente: String?, imagens: List<ByteArray>, prontos: Boolean = false): String? {
+    fun poeAnuncios(cliente: String?, imagens: List<ByteArray>, canto: Boolean = false, prontos: Boolean = false): String? {
         val w = JSONArray(); val ids = ArrayList<String>()
         for (b in imagens) {
             val a = java.util.UUID.randomUUID().toString().replace("-", ""); ids += a
@@ -296,13 +297,13 @@ object Fb {
         }
         if (prontos) w.put(JSONObject().put("update", JSONObject().put("name", nomeAlvo(null)).put("fields", JSONObject().put("prontos", b(true))))
             .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("prontos"))))
-        w.put(muda(nomeAlvo(cliente), array(campoAlvo(cliente), "appendMissingElements", ids)))
+        w.put(muda(nomeAlvo(cliente), array(campoAlvo(cliente, canto), "appendMissingElements", ids)))
         return commit(w).second
     }
     fun paraAnuncio(cliente: String?, a: String, parado: Boolean): String? =
         commit(JSONArray().put(muda(nomeAlvo(cliente), array("parados", if (parado) "appendMissingElements" else "removeAllFromArray", listOf(a))))).second
-    fun apagaAnuncio(cliente: String?, a: String): String? = commit(JSONArray()
-        .put(muda(nomeAlvo(cliente), array(campoAlvo(cliente), "removeAllFromArray", listOf(a)), array("parados", "removeAllFromArray", listOf(a))))
+    fun apagaAnuncio(cliente: String?, a: String, canto: Boolean): String? = commit(JSONArray()
+        .put(muda(nomeAlvo(cliente), array(campoAlvo(cliente, canto), "removeAllFromArray", listOf(a)), array("parados", "removeAllFromArray", listOf(a))))
         .put(JSONObject().put("delete", "$DOCS/anuncios/$a"))).second.also { if (it == null) java.io.File(pastaFotos(), "$a.jpg").delete() }
     fun nomeiaCliente(c: Cliente, nome: String): String? = commit(JSONArray().put(JSONObject()
         .put("update", JSONObject().put("name", "$DOCS/clientes/${c.id}").put("fields", JSONObject().put("nome", s(nome))))
@@ -310,7 +311,7 @@ object Fb {
         .put("currentDocument", JSONObject().put("exists", true)))).second
     /** tira da lista e apaga os anúncios dele (se o app ainda estiver em uso, ele volta como novo) */
     fun tiraCliente(c: Cliente): String? = commit(JSONArray().put(JSONObject().put("delete", "$DOCS/clientes/${c.id}"))
-        .apply { c.anuncios.ids.forEach { put(JSONObject().put("delete", "$DOCS/anuncios/$it")) } }).second
+        .apply { (c.anuncios.ids + c.anuncios.cantos).forEach { put(JSONObject().put("delete", "$DOCS/anuncios/$it")) } }).second
 
     // ================================================================ aviso para todos (aparece no SoundBeat)
     /** o aviso que está valendo agora: (texto, quando foi escrito) ou null */
