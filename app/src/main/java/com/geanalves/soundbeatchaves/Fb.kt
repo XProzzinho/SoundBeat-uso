@@ -237,8 +237,17 @@ object Fb {
     fun numeroVersao(v: String): Int = v.substringAfterLast('.').filter { it.isDigit() }.toIntOrNull() ?: 0
 
     // ================================================================ anúncios da TV (pela internet, em todos os BeatPlay)
-    /** um lugar que tem anúncios: os gerais (todos os aparelhos) ou um cliente */
-    class Anuncios(val ids: List<String>, val cantos: List<String>, val parados: Set<String>, val prontos: Boolean)
+    /**
+     * um lugar que tem anúncios: os gerais (todos os aparelhos, e os novos) ou um cliente.
+     * alguns/algunsCantos (só no geral): os que passam só nos clientes marcados; o id fica também na lista de cada um deles.
+     * fora (só no cliente): os gerais que o dono desmarcou pra ele.
+     */
+    class Anuncios(val ids: List<String>, val cantos: List<String>, val parados: Set<String>, val prontos: Boolean,
+                   val alguns: List<String> = emptyList(), val algunsCantos: List<String> = emptyList(), val fora: Set<String> = emptySet()) {
+        fun lista(canto: Boolean) = if (canto) cantos else ids
+        /** (no geral) tudo que o dono distribui: pra todos e pra alguns */
+        fun divididos(canto: Boolean) = (lista(canto) + if (canto) algunsCantos else alguns).distinct()
+    }
     /** um BeatPlay instalado */
     class Cliente(val id: String, val nome: String, val aparelho: String, val versao: String, val tvs: Long,
                   val criado: Long, val visto: Long, val anuncios: Anuncios) {
@@ -246,6 +255,12 @@ object Fb {
         val codigo get() = id.take(6).uppercase().let { it.take(3) + "-" + it.drop(3) }
         /** o app dá sinal a cada 10 minutos enquanto está ligado */
         val online get() = visto > 0 && agora() - visto < 16 * 60_000L
+        /** esse anúncio está marcado pra ele? */
+        fun recebe(a: String, canto: Boolean, g: Anuncios) = if (a in g.lista(canto)) a !in anuncios.fora else a in anuncios.lista(canto)
+        /** os que são só dele (fora da lista geral) */
+        fun proprios(canto: Boolean, g: Anuncios) = anuncios.lista(canto).filter { it !in g.divididos(canto) }
+        /** BeatPlay de antes da v88 não entende os desmarcados */
+        val antigo get() = numeroVersao(versao).let { it in 1..87 }
     }
     private fun textos(doc: JSONObject, nome: String): List<String> {
         val a = campo(doc, nome)?.optJSONObject("arrayValue")?.optJSONArray("values") ?: return emptyList()
@@ -263,9 +278,10 @@ object Fb {
         val (docs, erro) = lista("clientes")
         if (docs == null) return Triple(null, emptyList(), if (erro != null && erro.startsWith("O banco")) "Falta colar as regras novas no Firebase (Firestore Database > Regras > Publicar)." else erro)
         val cl = docs.map { Cliente(id(it), str(it, "nome"), str(it, "aparelho"), str(it, "versao"), num(it, "tvs") ?: 0, data(it, "criadoEm") ?: 0, data(it, "vistoEm") ?: 0,
-            Anuncios(textos(it, "anuncios"), textos(it, "cantos"), textos(it, "parados").toSet(), true)) }
+            Anuncios(textos(it, "anuncios"), textos(it, "cantos"), textos(it, "parados").toSet(), true, fora = textos(it, "fora").toSet())) }
             .sortedWith(compareByDescending<Cliente> { it.online }.thenByDescending { it.visto })
-        return Triple(Anuncios(textos(g, "gerais"), textos(g, "cantos"), textos(g, "parados").toSet(), bool(g, "prontos") == true), cl, null)
+        return Triple(Anuncios(textos(g, "gerais"), textos(g, "cantos"), textos(g, "parados").toSet(), bool(g, "prontos") == true,
+            textos(g, "alguns"), textos(g, "algunsCantos")), cl, null)
     }
 
     private fun pastaFotos() = java.io.File(ctx.filesDir, "anuncios").apply { mkdirs() }
@@ -302,16 +318,44 @@ object Fb {
     }
     fun paraAnuncio(cliente: String?, a: String, parado: Boolean): String? =
         commit(JSONArray().put(muda(nomeAlvo(cliente), array("parados", if (parado) "appendMissingElements" else "removeAllFromArray", listOf(a))))).second
-    fun apagaAnuncio(cliente: String?, a: String, canto: Boolean): String? = commit(JSONArray()
-        .put(muda(nomeAlvo(cliente), array(campoAlvo(cliente, canto), "removeAllFromArray", listOf(a)), array("parados", "removeAllFromArray", listOf(a))))
-        .put(JSONObject().put("delete", "$DOCS/anuncios/$a"))).second.also { if (it == null) java.io.File(pastaFotos(), "$a.jpg").delete() }
+    /**
+     * onde o anúncio passa: nos clientes [marcados] e, se [novos], também em quem instalar depois.
+     * Um que é só de um cliente e continua num cliente só não entra na lista geral.
+     */
+    fun escolheOnde(a: String, canto: Boolean, novos: Boolean, marcados: Set<String>, g: Anuncios, clientes: List<Cliente>): String? {
+        val proprio = a !in g.divididos(canto)
+        val geral = !proprio || novos || marcados.size != 1
+        val parado = if (proprio) clientes.any { a in it.anuncios.parados } else a in g.parados
+        fun poe(campo: String, sim: Boolean) = array(campo, if (sim) "appendMissingElements" else "removeAllFromArray", listOf(a))
+        val w = JSONArray()
+        if (geral) w.put(muda(nomeAlvo(null), poe(campoAlvo(null, canto), novos), poe(if (canto) "algunsCantos" else "alguns", !novos), poe("parados", parado)))
+        for (c in clientes) {
+            val sim = c.id in marcados; val m = ArrayList<JSONObject>(); val an = c.anuncios
+            fun acerta(campo: String, tem: Boolean, quer: Boolean) { if (tem != quer) m += poe(campo, quer) }
+            acerta(campoAlvo(c.id, canto), a in an.lista(canto), !novos && sim)
+            acerta("fora", a in an.fora, novos && !sim)
+            acerta("parados", a in an.parados, !geral && sim && parado)
+            if (m.isNotEmpty()) w.put(muda(nomeAlvo(c.id), *m.toTypedArray()))
+        }
+        return if (w.length() == 0) null else commit(w).second
+    }
+    /** apaga a imagem e tira ela de todo lugar */
+    fun apagaAnuncio(a: String, canto: Boolean, g: Anuncios, clientes: List<Cliente>): String? {
+        fun tira(campo: String) = array(campo, "removeAllFromArray", listOf(a))
+        val w = JSONArray()
+        if (a in g.divididos(canto)) w.put(muda(nomeAlvo(null), tira(campoAlvo(null, canto)), tira(if (canto) "algunsCantos" else "alguns"), tira("parados")))
+        for (c in clientes) if (c.anuncios.let { a in it.lista(canto) || a in it.fora || a in it.parados })
+            w.put(muda(nomeAlvo(c.id), tira(campoAlvo(c.id, canto)), tira("fora"), tira("parados")))
+        w.put(JSONObject().put("delete", "$DOCS/anuncios/$a"))
+        return commit(w).second.also { if (it == null) java.io.File(pastaFotos(), "$a.jpg").delete() }
+    }
     fun nomeiaCliente(c: Cliente, nome: String): String? = commit(JSONArray().put(JSONObject()
         .put("update", JSONObject().put("name", "$DOCS/clientes/${c.id}").put("fields", JSONObject().put("nome", s(nome))))
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("nome")))
         .put("currentDocument", JSONObject().put("exists", true)))).second
-    /** tira da lista e apaga os anúncios dele (se o app ainda estiver em uso, ele volta como novo) */
-    fun tiraCliente(c: Cliente): String? = commit(JSONArray().put(JSONObject().put("delete", "$DOCS/clientes/${c.id}"))
-        .apply { (c.anuncios.ids + c.anuncios.cantos).forEach { put(JSONObject().put("delete", "$DOCS/anuncios/$it")) } }).second
+    /** tira da lista e apaga os anúncios que são só dele (se o app ainda estiver em uso, ele volta como novo) */
+    fun tiraCliente(c: Cliente, g: Anuncios): String? = commit(JSONArray().put(JSONObject().put("delete", "$DOCS/clientes/${c.id}"))
+        .apply { (c.proprios(false, g) + c.proprios(true, g)).forEach { put(JSONObject().put("delete", "$DOCS/anuncios/$it")) } }).second
 
     // ================================================================ aviso para todos (aparece no SoundBeat)
     /** o aviso que está valendo agora: (texto, quando foi escrito) ou null */
