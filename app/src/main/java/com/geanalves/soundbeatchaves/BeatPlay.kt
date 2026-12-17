@@ -102,8 +102,22 @@ class BeatPlay(private val ctx: Context, private val mudou: () -> Unit) {
             }
             fotos.keys.retainAll(ids.toSet())
             val l = ids.mapIndexed { i, id -> Anuncio(id, ativos.getOrElse(i) { true }, fotos[id]) }
-            ui.post { anuncios = l; if (!ok) naoEntrou = true; mudou() }
+            ui.post { anuncios = l; if (!ok) naoEntrou = true; mudou(); poeProntos() }
         }
+    }
+
+    /** os dois "Anuncie aqui" que já vêm no painel: entram sozinhos uma vez só (se apagar, não voltam) */
+    private fun poeProntos() {
+        val p = ctx.getSharedPreferences("sb_anuncios", Context.MODE_PRIVATE)
+        if (p.getBoolean("prontos", false) || porta == null || anuncios.size + 2 > MAX_ANUNCIOS) return
+        p.edit().putBoolean("prontos", true).apply()
+        try {
+            for (n in listOf("anuncio1.jpg", "anuncio2.jpg")) {
+                val f = File.createTempFile("pronto", ".jpg", ctx.cacheDir)
+                ctx.assets.open("anuncios/$n").use { i -> f.outputStream().use { i.copyTo(it) } }
+                poeAnuncio(f)
+            }
+        } catch (_: Exception) {}
     }
 
     /** imagem da galeria, já no tamanho da TV; vai assim que o BeatPlay estiver ligado */
