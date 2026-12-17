@@ -52,11 +52,12 @@ class MainActivity : Activity() {
     private var contas: List<Fb.Conta>? = null
     private var filtro = 0   // 0 todas, 1 online, 2 ativas, 3 paradas
     private var ordem = 0    // 0 online primeiro, 1 mais tempo de uso, 2 mais novas
-    private enum class Aba { CONTAS, RESUMO }
+    private enum class Aba { CONTAS, RESUMO, FESTA }
     private var aba = Aba.CONTAS
     private var detalhe: String? = null   // uid da conta aberta
     private var busca = ""
     private var naTela = false
+    private val beatplay by lazy { BeatPlay(this) { if (!isFinishing && aba == Aba.FESTA && Fb.logado) mostraFesta() } }
 
     private val PRAZOS = listOf(30L to "30 dias", 90L to "90 dias", 365L to "1 ano")
 
@@ -155,8 +156,9 @@ class MainActivity : Activity() {
     // ================================================================ tela principal
     private lateinit var conteudo: LinearLayout
 
-    override fun onResume() { super.onResume(); naTela = true; ui.removeCallbacks(atualizaSozinho); ui.postDelayed(atualizaSozinho, 30_000) }
-    override fun onPause() { super.onPause(); naTela = false; ui.removeCallbacks(atualizaSozinho) }
+    override fun onResume() { super.onResume(); naTela = true; ui.removeCallbacks(atualizaSozinho); ui.postDelayed(atualizaSozinho, 30_000)
+        if (aba == Aba.FESTA && Fb.logado) { beatplay.liga(); mostraFesta() } }
+    override fun onPause() { super.onPause(); naTela = false; ui.removeCallbacks(atualizaSozinho); beatplay.desliga() }
 
     /** a cada 30 segundos, com o painel aberto, busca as contas de novo (para o "online agora" ficar certo) */
     private val atualizaSozinho = object : Runnable {
@@ -165,7 +167,7 @@ class MainActivity : Activity() {
             if (Fb.logado && !ocupado && ::conteudo.isInitialized && contas != null) {
                 thread {
                     val (co, erro) = Fb.contas()
-                    ui.post { if (erro == null && co != null && naTela && !ocupado) { contas = co; Aviso.conhece(this@MainActivity, co); principal() } }
+                    ui.post { if (erro == null && co != null && naTela && !ocupado) { contas = co; Aviso.conhece(this@MainActivity, co); if (aba != Aba.FESTA) principal() } }
                 }
             }
             ui.postDelayed(this, 30_000)
@@ -188,7 +190,7 @@ class MainActivity : Activity() {
         topo.addView(roda, LinearLayout.LayoutParams(d(26), d(26)).apply { rightMargin = d(8) })
         topo.addView(pequeno("Sair", SOFT) {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Sair da conta?")
-                .setPositiveButton("Sair") { _, _ -> Fb.sair(); contas = null; login() }
+                .setPositiveButton("Sair") { _, _ -> Fb.sair(); contas = null; aba = Aba.CONTAS; beatplay.desliga(); login() }
                 .setNegativeButton("Cancelar", null).show()
         })
         col.addView(topo)
@@ -200,13 +202,15 @@ class MainActivity : Activity() {
 
         // abas
         val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(d(14), d(4), d(14), d(8)) }
-        for ((a, nome) in listOf(Aba.CONTAS to "Contas", Aba.RESUMO to "Resumo")) {
+        for ((a, nome) in listOf(Aba.CONTAS to "Contas", Aba.RESUMO to "Resumo", Aba.FESTA to "Festa")) {
             abas.addView(pilula(nome, a == aba && detalhe == null) { aba = a; detalhe = null; busca = ""; principal() },
                 LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = d(4); rightMargin = d(4) })
         }
         col.addView(abas, 1)
 
+        if (aba != Aba.FESTA) beatplay.desliga()
         when {
+            aba == Aba.FESTA && detalhe == null -> { beatplay.liga(); mostraFesta() }
             contas == null -> carrega()
             detalhe != null -> contas!!.firstOrNull { it.uid == detalhe }?.let { telaDetalhe(it) } ?: run { detalhe = null; principal() }
             aba == Aba.RESUMO -> abaResumo()
@@ -445,6 +449,41 @@ class MainActivity : Activity() {
             .setPositiveButton(if (c.ativa) "Desativar" else "Reativar") { _, _ ->
                 trabalha({ Fb.ativar(c, !c.ativa) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
             }.setNegativeButton("Cancelar", null).show()
+    }
+
+    // ================================================================ festa (estilo na TV, pelo BeatPlay deste celular)
+    private fun mostraFesta() {
+        if (!::conteudo.isInitialized) return
+        conteudo.removeAllViews()
+        conteudo.addView(titulo("ESTILO DA FESTA NA TV"))
+        fun recado(s: String, cor: Int = SOFT) = conteudo.addView(txt(s, 14f, cor).apply { setPadding(d(4), d(4), d(4), d(14)) }, lp(-1, -2))
+        fun baixar(s: String) = conteudo.addView(botao(s) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/XProzzinho/Trasmiplay/releases/latest/download/Transmiplay.apk"))) }
+            catch (_: Exception) { aviso("Nenhum navegador encontrado") }
+        }, lp(-1, -2))
+        when (beatplay.situacao) {
+            BeatPlay.Situacao.LIGANDO -> recado("Falando com o BeatPlay…")
+            BeatPlay.Situacao.SEM_APP -> { recado("O BeatPlay não está instalado neste celular. O estilo é trocado por ele.", AMARELO); baixar("Baixar o BeatPlay") }
+            BeatPlay.Situacao.ANTIGO -> { recado("O BeatPlay deste celular é antigo. Atualize pra trocar o estilo por aqui.", AMARELO); baixar("Atualizar o BeatPlay") }
+            BeatPlay.Situacao.PRONTO -> {
+                recado("Toque num estilo. As TVs ligadas no BeatPlay deste celular trocam na hora.")
+                for (e in beatplay.estilos) {
+                    val marcado = e.chave == beatplay.atual
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        background = redondo(if (marcado) CARD2 else CARD, 14, if (marcado) 2 else 1, if (marcado) ACC else Color.parseColor("#2E2E2A"))
+                        setPadding(d(16), d(12), d(16), d(12))
+                    }
+                    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    col.addView(txt(e.nome, 15f, INK, true))
+                    if (e.descricao.isNotBlank()) col.addView(txt(e.descricao, 12f, SOFT))
+                    card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+                    if (marcado) card.addView(txt("Na TV", 12f, ACC, true).apply { setPadding(d(10), 0, 0, 0) })
+                    toque(card) { if (!marcado && !beatplay.escolhe(e.chave)) aviso("O BeatPlay não respondeu. Tenta de novo.") }
+                    conteudo.addView(card, lp(-1, -2, 8))
+                }
+            }
+        }
     }
 
     // ================================================================ resumo
