@@ -9,6 +9,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -29,16 +30,16 @@ import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
 
-/** App de chaves do SoundBeat: gera chaves com prazo e cuida das contas. Visual neon roxo/azul. */
+/** Painel do dono do SoundBeat: quem tem conta, quem está online, quanto tempo usou e se está ativo. Visual neon roxo/azul. */
 class MainActivity : Activity() {
     private val BG = Color.parseColor("#121212")
     private val CARD = Color.parseColor("#1E1E24")
-    private val CARD2 = Color.parseColor("#2A2140")
+    private val CARD2 = Color.parseColor("#16213A")
     private val INK = Color.parseColor("#F1F5FF")
     private val SOFT = Color.parseColor("#B3B3B3")
-    private val ACC = Color.parseColor("#C084FC")
-    private val ROXO = Color.parseColor("#6D28D9")
-    private val AZUL = Color.parseColor("#2563EB")
+    private val ACC = Color.parseColor("#5AA9FF")
+    private val ROXO = Color.parseColor("#1440A8")
+    private val AZUL = Color.parseColor("#38BDF8")
     private val VERDE = Color.parseColor("#86EFAC")
     private val ERRO = Color.parseColor("#FB7185")
     private val AMARELO = Color.parseColor("#FCD34D")
@@ -47,23 +48,17 @@ class MainActivity : Activity() {
     private lateinit var tela: FrameLayout
     private var ocupado = false
 
-    private enum class Aba { GERAR, CHAVES, CONTAS }
-    private var aba = Aba.GERAR
-
-    // o que foi escolhido na aba Gerar
-    private var prazoDias = 30L
-    private var quantidade = 1
-    private var nota = ""
-    private var geradas: List<String> = emptyList()
-    private var geradasDias = 30L
-
-    // listas carregadas
-    private var chaves: List<Fb.Chave>? = null
+    // contas carregadas
     private var contas: List<Fb.Conta>? = null
-    private var filtroChaves = 0   // 0 todas, 1 livres, 2 usadas
+    private var filtro = 0   // 0 todas, 1 online, 2 ativas, 3 paradas
+    private var ordem = 0    // 0 online primeiro, 1 mais tempo de uso, 2 mais novas
+    private enum class Aba { CONTAS, RESUMO }
+    private var aba = Aba.CONTAS
+    private var detalhe: String? = null   // uid da conta aberta
     private var busca = ""
+    private var naTela = false
 
-    private val PRAZOS = listOf(30L to "30 dias", 90L to "90 dias", 365L to "1 ano", 0L to "Vitalício")
+    private val PRAZOS = listOf(30L to "30 dias", 90L to "90 dias", 365L to "1 ano")
 
     private fun d(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -72,10 +67,11 @@ class MainActivity : Activity() {
         Fb.init(this)
         window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0A0A0A")
         tela = FrameLayout(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#1A0B33"), BG, BG))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#0B1A4A"), BG, BG))
         }
         setContentView(tela)
-        if (Fb.logado) principal() else login()
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
+        if (Fb.logado) { Aviso.liga(this); principal() } else login()
     }
 
     // ================================================================ peças
@@ -101,7 +97,7 @@ class MainActivity : Activity() {
         text = s; textSize = 14f; gravity = Gravity.CENTER
         setTextColor(if (marcada) Color.WHITE else SOFT)
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        background = if (marcada) degrade() else redondo(CARD, 99, 1, Color.parseColor("#3B2A5C"))
+        background = if (marcada) degrade() else redondo(CARD, 99, 1, Color.parseColor("#2B3A5C"))
         setPadding(d(16), d(10), d(16), d(10))
         toque(this, f)
     }
@@ -111,8 +107,8 @@ class MainActivity : Activity() {
     private fun campo(dica: String, tipo: Int, valor: String = "") = EditText(this).apply {
         hint = dica; setHintTextColor(Color.parseColor("#6B7280")); setTextColor(INK); textSize = 16f
         isSingleLine = true; inputType = tipo; setText(valor)
-        background = redondo(CARD, 14, 1, Color.parseColor("#3B2A5C")); setPadding(d(16), d(14), d(16), d(14))
-        setOnFocusChangeListener { v, foco -> v.background = redondo(CARD, 14, if (foco) 2 else 1, if (foco) ACC else Color.parseColor("#3B2A5C")) }
+        background = redondo(CARD, 14, 1, Color.parseColor("#2B3A5C")); setPadding(d(16), d(14), d(16), d(14))
+        setOnFocusChangeListener { v, foco -> v.background = redondo(CARD, 14, if (foco) 2 else 1, if (foco) ACC else Color.parseColor("#2B3A5C")) }
     }
     private fun titulo(s: String) = txt(s, 13f, ACC, true).apply { setPadding(d(4), d(8), 0, d(8)) }
 
@@ -129,23 +125,6 @@ class MainActivity : Activity() {
         thread { val r = f(); ui.post { ocupado = false; roda?.visibility = View.GONE; botaoLogin?.espera(false); if (!isFinishing) pronto(r) } }
     }
 
-    private fun copia(s: String, oQue: String = "Chave copiada") {
-        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("chave", s))
-        aviso(oQue)
-    }
-    private fun compartilha(texto: String) {
-        try {
-            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), "Mandar chave"))
-        } catch (_: Exception) { copia(texto, "Texto copiado") }
-    }
-    /** o texto que vai para o cliente junto com a chave */
-    private fun mensagem(lista: List<String>, dias: Long): String {
-        val prazo = if (dias <= 0) "acesso vitalício" else "acesso de ${Fb.prazo(dias)}, contados a partir do dia em que você usar a chave"
-        val cab = if (lista.size == 1) "Sua chave do SoundBeat ($prazo):" else "Suas chaves do SoundBeat ($prazo, uma por conta):"
-        return cab + "\n\n" + lista.joinToString("\n") +
-            "\n\nNo SoundBeat, toque em Criar conta, coloque seu e-mail, uma senha e a chave."
-    }
-
     // ================================================================ entrar
     private fun login() {
         tela.removeAllViews(); roda = null
@@ -153,7 +132,7 @@ class MainActivity : Activity() {
         // fundo roxo até embaixo, ondas neon no pé e o conteúdo no meio da tela
         tela.addView(Neon.tela(this, col), FrameLayout.LayoutParams(-1, -1))
         col.addView(ImageView(this).apply { setImageResource(R.drawable.logo_soundbeat) }, lp(d(130), d(130), 6))
-        col.addView(txt("Chaves do SoundBeat", 25f, INK, true).apply { gravity = Gravity.CENTER }, lp(-1, -2, 4))
+        col.addView(txt("Painel do SoundBeat", 25f, INK, true).apply { gravity = Gravity.CENTER }, lp(-1, -2, 4))
         col.addView(txt("Entre com a sua conta de administrador", 14f, SOFT).apply { gravity = Gravity.CENTER }, lp(-1, -2, 24))
         val email = campo("E-mail", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, Fb.email)
         val senha = campo("Senha", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -168,13 +147,30 @@ class MainActivity : Activity() {
             val e = email.text.toString().trim(); val s = senha.text.toString()
             if (e.isEmpty() || s.isEmpty()) { erro("Coloca o e-mail e a senha."); return@Botao }
             msg.some()
-            trabalha({ Fb.entrar(e, s) }) { r -> if (r != null) erro(r) else principal() }
+            trabalha({ Fb.entrar(e, s) }) { r -> if (r != null) erro(r) else { contas = null; Aviso.liga(this); principal() } }
         }
         col.addView(botaoLogin, lp(-1, -2, 16).apply { topMargin = d(4) })
     }
 
     // ================================================================ tela principal
     private lateinit var conteudo: LinearLayout
+
+    override fun onResume() { super.onResume(); naTela = true; ui.removeCallbacks(atualizaSozinho); ui.postDelayed(atualizaSozinho, 30_000) }
+    override fun onPause() { super.onPause(); naTela = false; ui.removeCallbacks(atualizaSozinho) }
+
+    /** a cada 30 segundos, com o painel aberto, busca as contas de novo (para o "online agora" ficar certo) */
+    private val atualizaSozinho = object : Runnable {
+        override fun run() {
+            if (!naTela) return
+            if (Fb.logado && !ocupado && ::conteudo.isInitialized && contas != null) {
+                thread {
+                    val (co, erro) = Fb.contas()
+                    ui.post { if (erro == null && co != null && naTela && !ocupado) { contas = co; Aviso.conhece(this@MainActivity, co); principal() } }
+                }
+            }
+            ui.postDelayed(this, 30_000)
+        }
+    }
 
     private fun principal() {
         tela.removeAllViews(); botaoLogin = null
@@ -186,123 +182,57 @@ class MainActivity : Activity() {
         val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(18), d(18), d(14), d(6)) }
         topo.addView(ImageView(this).apply { setImageResource(R.drawable.logo_soundbeat) }, LinearLayout.LayoutParams(d(40), d(40)).apply { rightMargin = d(10) })
         val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        t.addView(txt("Chaves do SoundBeat", 19f, INK, true)); t.addView(txt(Fb.email, 12f, SOFT))
+        t.addView(txt("Painel do SoundBeat", 19f, INK, true)); t.addView(txt(Fb.email, 12f, SOFT))
         topo.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         roda = ProgressBar(this).apply { visibility = View.GONE; indeterminateTintList = ColorStateList.valueOf(ACC) }
         topo.addView(roda, LinearLayout.LayoutParams(d(26), d(26)).apply { rightMargin = d(8) })
         topo.addView(pequeno("Sair", SOFT) {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Sair da conta?")
-                .setPositiveButton("Sair") { _, _ -> Fb.sair(); chaves = null; contas = null; geradas = emptyList(); login() }
+                .setPositiveButton("Sair") { _, _ -> Fb.sair(); contas = null; login() }
                 .setNegativeButton("Cancelar", null).show()
         })
         col.addView(topo)
-
-        // abas
-        val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(d(14), d(8), d(14), d(8)) }
-        for ((a, nome) in listOf(Aba.GERAR to "Gerar", Aba.CHAVES to "Chaves", Aba.CONTAS to "Contas")) {
-            abas.addView(pilula(nome, a == aba) { aba = a; busca = ""; principal() },
-                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = d(4); rightMargin = d(4) })
-        }
-        col.addView(abas)
 
         val sv = ScrollView(this).apply { isFillViewport = true }
         conteudo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(18), d(8), d(18), d(30)) }
         sv.addView(conteudo)
         col.addView(sv, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        when (aba) {
-            Aba.GERAR -> abaGerar()
-            Aba.CHAVES -> if (chaves == null || contas == null) carrega() else abaChaves()
-            Aba.CONTAS -> if (chaves == null || contas == null) carrega() else abaContas()
+        // abas
+        val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(d(14), d(4), d(14), d(8)) }
+        for ((a, nome) in listOf(Aba.CONTAS to "Contas", Aba.RESUMO to "Resumo")) {
+            abas.addView(pilula(nome, a == aba && detalhe == null) { aba = a; detalhe = null; busca = ""; principal() },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = d(4); rightMargin = d(4) })
+        }
+        col.addView(abas, 1)
+
+        when {
+            contas == null -> carrega()
+            detalhe != null -> contas!!.firstOrNull { it.uid == detalhe }?.let { telaDetalhe(it) } ?: run { detalhe = null; principal() }
+            aba == Aba.RESUMO -> abaResumo()
+            else -> abaContas()
         }
     }
 
-    /** busca chaves e contas no banco e mostra a aba de novo */
+    /** busca as contas no banco e mostra de novo */
     private fun carrega() {
         conteudo.removeAllViews()
         conteudo.addView(txt("Carregando…", 14f, SOFT).apply { gravity = Gravity.CENTER; setPadding(0, d(30), 0, 0) }, lp(-1, -2))
-        trabalha({
-            val (ch, e1) = Fb.chaves()
-            val (co, e2) = Fb.contas()
-            Triple(ch, co, e1 ?: e2)
-        }) { (ch, co, erro) ->
-            if (erro != null) {
-                if (!Fb.logado) { login(); aviso(erro); return@trabalha }
+        trabalha({ Fb.contas() }) { (co, erro) ->
+            if (erro != null || co == null) {
+                if (!Fb.logado) { login(); aviso(erro ?: "Entre de novo."); return@trabalha }
                 conteudo.removeAllViews()
-                conteudo.addView(txt(erro, 14f, ERRO).apply { gravity = Gravity.CENTER; setPadding(0, d(30), 0, d(16)) }, lp(-1, -2))
+                conteudo.addView(txt(erro ?: "Não deu certo.", 14f, ERRO).apply { gravity = Gravity.CENTER; setPadding(0, d(30), 0, d(16)) }, lp(-1, -2))
                 conteudo.addView(botao("Tentar de novo") { carrega() }, lp(-1, -2))
                 return@trabalha
             }
-            chaves = ch; contas = co
+            contas = co
+            Aviso.conhece(this, co)
             principal()
         }
     }
 
-    // ================================================================ aba Gerar
-    private fun abaGerar() {
-        val c = conteudo
-        c.addView(titulo("PRAZO DO ACESSO"))
-        val linha = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((dias, nome) in PRAZOS) {
-            linha.addView(pilula(nome, dias == prazoDias) { prazoDias = dias; principal() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = d(8) })
-        }
-        c.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(linha) }, lp(-1, -2, 4))
-        c.addView(txt(if (prazoDias <= 0) "A conta usa o SoundBeat para sempre."
-            else "O prazo começa a contar no dia em que a pessoa usa a chave.", 12f, SOFT).apply { setPadding(d(4), 0, 0, 0) }, lp(-1, -2, 14))
-
-        c.addView(titulo("QUANTAS CHAVES"))
-        val qtd = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val num = txt(quantidade.toString(), 22f, INK, true).apply { gravity = Gravity.CENTER }
-        fun muda(n: Int) { quantidade = n.coerceIn(1, 50); num.text = quantidade.toString() }
-        qtd.addView(pequeno("  −  ") { muda(quantidade - 1) })
-        qtd.addView(num, LinearLayout.LayoutParams(d(70), -2))
-        qtd.addView(pequeno("  +  ") { muda(quantidade + 1) })
-        qtd.addView(View(this), LinearLayout.LayoutParams(d(10), 1))
-        qtd.addView(pequeno("+10") { muda(quantidade + 10) })
-        c.addView(qtd, lp(-1, -2, 14))
-
-        c.addView(titulo("ANOTAÇÃO (OPCIONAL)"))
-        val campoNota = campo("Ex.: para o João", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, nota)
-        campoNota.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: Editable?) { nota = s?.toString().orEmpty() }
-        })
-        c.addView(campoNota, lp(-1, -2, 18))
-
-        c.addView(botao("Gerar chaves") {
-            val dias = prazoDias; val n = quantidade
-            trabalha({ Fb.gerar(dias, n, nota) }) { (lista, erro) ->
-                if (lista == null) { aviso(erro ?: "Não deu certo."); if (!Fb.logado) login(); return@trabalha }
-                geradas = lista; geradasDias = dias; nota = ""; chaves = null
-                principal()
-            }
-        }, lp(-1, -2, 20))
-
-        if (geradas.isNotEmpty()) {
-            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 16, 1, Color.parseColor("#3B2A5C")); setPadding(d(16), d(14), d(16), d(14)) }
-            card.addView(txt(if (geradas.size == 1) "Chave criada" else "${geradas.size} chaves criadas", 16f, VERDE, true), lp(-1, -2, 2))
-            card.addView(txt("Prazo: ${Fb.prazo(geradasDias)}", 13f, SOFT), lp(-1, -2, 10))
-            for (k in geradas) {
-                val l = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(6), 0, d(6)) }
-                l.addView(txt(k, 16f, INK, true, mono = true), LinearLayout.LayoutParams(0, -2, 1f))
-                l.addView(pequeno("Copiar") { copia(k) })
-                l.addView(View(this), LinearLayout.LayoutParams(d(6), 1))
-                l.addView(pequeno("Mandar") { compartilha(mensagem(listOf(k), geradasDias)) })
-                card.addView(l)
-            }
-            if (geradas.size > 1) {
-                val l = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, d(10), 0, 0) }
-                l.addView(pequeno("Copiar todas") { copia(geradas.joinToString("\n"), "Chaves copiadas") })
-                l.addView(View(this), LinearLayout.LayoutParams(d(8), 1))
-                l.addView(pequeno("Mandar todas") { compartilha(mensagem(geradas, geradasDias)) })
-                card.addView(l)
-            }
-            c.addView(card, lp(-1, -2))
-        }
-    }
-
-    // ================================================================ aba Chaves
+    // ================================================================ contas
     private fun caixaBusca(dica: String, refaz: () -> Unit): EditText = campo(dica, InputType.TYPE_CLASS_TEXT, busca).apply {
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -311,90 +241,14 @@ class MainActivity : Activity() {
         })
     }
 
-    private fun abaChaves() {
-        val todas = chaves ?: return
-        val porChave = (contas ?: emptyList()).associateBy { it.chave }
-        val livres = todas.count { !it.usada }
-        conteudo.addView(txt("${todas.size} chaves · $livres livres · ${todas.size - livres} usadas", 13f, SOFT).apply { setPadding(d(4), 0, 0, d(8)) })
-        val filtros = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Todas", "Livres", "Usadas").forEachIndexed { i, nome ->
-            filtros.addView(pilula(nome, i == filtroChaves) { filtroChaves = i; principal() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = d(8) })
-        }
-        filtros.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        filtros.addView(pequeno("Atualizar") { chaves = null; contas = null; carrega() })
-        conteudo.addView(filtros, lp(-1, -2, 10))
-        val ruins = todas.filter { it.defeito != null }
-        if (ruins.isNotEmpty()) {
-            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD2, 14, 1, AMARELO); setPadding(d(16), d(12), d(16), d(12)) }
-            card.addView(txt(if (ruins.size == 1) "1 chave não funciona no SoundBeat" else "${ruins.size} chaves não funcionam no SoundBeat", 15f, AMARELO, true))
-            card.addView(txt("Foram feitas à mão com algum campo errado (${ruins.first().defeito}). " +
-                "Toque em Consertar para elas passarem a funcionar, com o mesmo prazo.", 13f, INK), lp(-1, -2, 8))
-            card.addView(pequeno("Consertar") {
-                trabalha({ Fb.consertar(ruins) }) { erro ->
-                    if (erro != null) aviso(erro) else { aviso("Chaves consertadas"); chaves = null; contas = null; carrega() }
-                }
-            })
-            conteudo.addView(card, lp(-1, -2, 12))
-        }
-        val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun mostra() {
-            lista.removeAllViews()
-            val q = busca.trim().lowercase()
-            val vistas = todas.filter {
-                (filtroChaves == 0 || (filtroChaves == 1) == !it.usada) &&
-                    (q.isEmpty() || it.id.lowercase().contains(q) || it.email.lowercase().contains(q) || it.nota.lowercase().contains(q))
-            }
-            if (vistas.isEmpty()) lista.addView(txt("Nenhuma chave aqui.", 14f, SOFT).apply { setPadding(d(4), d(16), 0, 0) })
-            for (k in vistas) lista.addView(linhaChave(k, porChave[k.id]), lp(-1, -2, 8))
-        }
-        conteudo.addView(caixaBusca("Buscar chave, e-mail ou anotação") { mostra() }, lp(-1, -2, 12))
-        conteudo.addView(lista)
-        mostra()
+    /** um quadradinho com um número grande e o nome embaixo */
+    private fun numero(n: Int, nome: String, cor: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+        background = redondo(CARD, 14); setPadding(d(4), d(12), d(4), d(12))
+        addView(txt(n.toString(), 22f, cor, true).apply { gravity = Gravity.CENTER })
+        addView(txt(nome, 11f, SOFT).apply { gravity = Gravity.CENTER })
     }
 
-    private fun linhaChave(k: Fb.Chave, conta: Fb.Conta?): View {
-        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
-        val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        l1.addView(txt(k.id, 15f, INK, true, mono = true), LinearLayout.LayoutParams(0, -2, 1f))
-        l1.addView(when {
-            k.defeito != null -> txt("Com defeito", 12f, AMARELO, true)
-            k.usada -> txt("Usada", 12f, SOFT, true)
-            else -> txt("Livre", 12f, VERDE, true)
-        })
-        card.addView(l1)
-        val partes = mutableListOf(Fb.prazo(k.dias))
-        if (k.nota.isNotBlank()) partes += k.nota
-        card.addView(txt(partes.joinToString(" · "), 13f, ACC), lp(-1, -2))
-        if (k.usada) {
-            val quem = k.email.ifBlank { conta?.email.orEmpty() }
-            var s = "Usada por $quem" + if (k.usadaEm > 0) " em ${Fb.data(k.usadaEm)}" else ""
-            if (conta != null && conta.chave == k.id) s += "\n" + textoPrazo(conta)
-            card.addView(txt(s, 13f, SOFT), lp(-1, -2))
-        } else if (k.criadaEm > 0) card.addView(txt("Criada em ${Fb.data(k.criadaEm)}", 12f, SOFT), lp(-1, -2))
-        toque(card) { opcoesChave(k) }
-        return card
-    }
-
-    private fun opcoesChave(k: Fb.Chave) {
-        val itens = mutableListOf("Copiar a chave", "Mandar para alguém")
-        if (!k.usada) itens += "Apagar a chave"
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(k.id)
-            .setItems(itens.toTypedArray()) { _, i ->
-                when (i) {
-                    0 -> copia(k.id)
-                    1 -> compartilha(mensagem(listOf(k.id), k.dias))
-                    2 -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                        .setTitle("Apagar a chave ${k.id}?").setMessage("Ninguém vai conseguir usar essa chave depois.")
-                        .setPositiveButton("Apagar") { _, _ ->
-                            trabalha({ Fb.apagarChave(k.id) }) { erro ->
-                                if (erro != null) aviso(erro) else { aviso("Chave apagada"); chaves = chaves?.filter { it.id != k.id }; principal() }
-                            }
-                        }.setNegativeButton("Cancelar", null).show()
-                }
-            }.show()
-    }
-
-    // ================================================================ aba Contas
     private fun textoPrazo(c: Fb.Conta) = when {
         c.vence <= 0 -> "Acesso vitalício"
         Fb.vencida(c) -> "Venceu em ${Fb.data(c.vence)}"
@@ -403,56 +257,280 @@ class MainActivity : Activity() {
 
     private fun abaContas() {
         val todas = contas ?: return
-        val vencidas = todas.count { Fb.vencida(it) }
-        val desativadas = todas.count { !it.ativa }
-        conteudo.addView(txt("${todas.size} contas · $vencidas vencidas · $desativadas desativadas", 13f, SOFT).apply { setPadding(d(4), 0, 0, d(8)) })
-        val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        topo.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        topo.addView(pequeno("Atualizar") { chaves = null; contas = null; carrega() })
-        conteudo.addView(topo, lp(-1, -2, 10))
+        val online = todas.count { Fb.online(it) }
+        val ativas = todas.count { Fb.atividade(it) == Fb.Atividade.ATIVA }
+        val paradas = todas.count { Fb.atividade(it) == Fb.Atividade.PARADA }
+
+        val nums = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, v) in listOf(numero(todas.size, "contas", INK), numero(online, "online agora", VERDE),
+                numero(ativas, "ativas (7 dias)", ACC), numero(paradas, "paradas", SOFT)).withIndex()) {
+            nums.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = d(8) })
+        }
+        conteudo.addView(nums, lp(-1, -2, 12))
+
+        val filtros = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Todas", "Online", "Ativas", "Paradas").forEachIndexed { i, nome ->
+            filtros.addView(pilula(nome, i == filtro) { filtro = i; principal() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = d(8) })
+        }
+        filtros.addView(pequeno("Atualizar") { contas = null; carrega() })
+        conteudo.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(filtros) }, lp(-1, -2, 8))
+        val ordens = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        ordens.addView(txt("Ordem:", 12f, SOFT).apply { setPadding(d(4), 0, d(8), 0) })
+        listOf("Online primeiro", "Mais tempo de uso", "Mais novas").forEachIndexed { i, nome ->
+            ordens.addView(txt(nome, 12f, if (i == ordem) Color.WHITE else SOFT, true).apply {
+                background = if (i == ordem) degrade() else redondo(CARD, 99); setPadding(d(12), d(6), d(12), d(6))
+                toque(this) { ordem = i; principal() }
+            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = d(6) })
+        }
+        conteudo.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(ordens) }, lp(-1, -2, 10))
+
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun mostra() {
             lista.removeAllViews()
             val q = busca.trim().lowercase()
-            val vistas = todas.filter { q.isEmpty() || it.email.lowercase().contains(q) || it.chave.lowercase().contains(q) }
+            val vistas = todas.filter {
+                when (filtro) {
+                    1 -> Fb.online(it)
+                    2 -> Fb.atividade(it) == Fb.Atividade.ATIVA
+                    3 -> Fb.atividade(it) == Fb.Atividade.PARADA
+                    else -> true
+                } && (q.isEmpty() || it.email.lowercase().contains(q) || it.aparelho.lowercase().contains(q) || it.nota.lowercase().contains(q))
+            }
             if (vistas.isEmpty()) lista.addView(txt("Nenhuma conta aqui.", 14f, SOFT).apply { setPadding(d(4), d(16), 0, 0) })
-            for (c in vistas) lista.addView(linhaConta(c), lp(-1, -2, 8))
+            val ordenadas = when (ordem) {
+                1 -> vistas.sortedByDescending { it.minutosUso }
+                2 -> vistas.sortedByDescending { it.criadaEm }
+                else -> vistas
+            }
+            for (c in ordenadas) lista.addView(linhaConta(c), lp(-1, -2, 8))
         }
-        conteudo.addView(caixaBusca("Buscar e-mail ou chave") { mostra() }, lp(-1, -2, 12))
+        conteudo.addView(caixaBusca("Buscar e-mail, anotação ou aparelho") { mostra() }, lp(-1, -2, 12))
         conteudo.addView(lista)
         mostra()
     }
 
+    private fun bolinha(cor: Int) = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(cor) } }
+
     private fun linhaConta(c: Fb.Conta): View {
-        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
+        val on = Fb.online(c)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = redondo(CARD, 14, if (on) 1 else 0, VERDE); setPadding(d(16), d(12), d(16), d(12))
+        }
         val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        l1.addView(txt(c.email.ifBlank { c.uid }, 15f, INK, true), LinearLayout.LayoutParams(0, -2, 1f))
+        l1.addView(bolinha(if (on) VERDE else Color.parseColor("#4B5563")), LinearLayout.LayoutParams(d(10), d(10)).apply { rightMargin = d(10) })
+        l1.addView(txt(c.email.ifBlank { c.uid }, 15f, INK, true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END },
+            LinearLayout.LayoutParams(0, -2, 1f))
         val (st, cor) = when {
             !c.ativa -> "Desativada" to ERRO
             Fb.vencida(c) -> "Vencida" to AMARELO
-            else -> "Ativa" to VERDE
+            else -> when (Fb.atividade(c)) {
+                Fb.Atividade.ATIVA -> "Ativa" to VERDE
+                Fb.Atividade.POUCO -> "Pouco ativa" to AMARELO
+                Fb.Atividade.PARADA -> "Parada" to SOFT
+            }
         }
-        l1.addView(txt(st, 12f, cor, true))
+        l1.addView(txt(st, 12f, cor, true).apply { background = redondo(CARD2, 99); setPadding(d(10), d(4), d(10), d(4)) })
         card.addView(l1)
-        card.addView(txt(textoPrazo(c), 13f, ACC), lp(-1, -2))
-        card.addView(txt("Chave ${c.chave}" + if (c.criadaEm > 0) " · desde ${Fb.data(c.criadaEm)}" else "", 12f, SOFT), lp(-1, -2))
-        toque(card) { opcoesConta(c) }
+        card.addView(txt(if (on) "Online agora" else Fb.vistoTexto(c), 13f, if (on) VERDE else SOFT, on).apply { setPadding(d(20), d(4), 0, 0) }, lp(-1, -2))
+        card.addView(txt("Usou ${Fb.tempo(c.minutosUso)} no total" + if (c.criadaEm > 0) " · desde ${Fb.data(c.criadaEm)}" else "", 13f, ACC)
+            .apply { setPadding(d(20), d(2), 0, 0) }, lp(-1, -2))
+        val extra = listOf(c.aparelho, if (c.versao.isNotBlank()) "v${c.versao}" else "", if (c.vence > 0) textoPrazo(c) else "").filter { it.isNotBlank() }
+        if (extra.isNotEmpty()) card.addView(txt(extra.joinToString(" · "), 12f, SOFT).apply { setPadding(d(20), d(2), 0, 0) }, lp(-1, -2))
+        if (c.nota.isNotBlank()) card.addView(txt("✎ ${c.nota}", 12f, AMARELO).apply { setPadding(d(20), d(4), 0, 0) }, lp(-1, -2))
+        toque(card) { detalhe = c.uid; principal() }
+        card.setOnLongClickListener { opcoesConta(c); true }
         return card
+    }
+
+    // ================================================================ detalhe de uma conta
+    private fun infoLinha(rotulo: String, valor: String, cor: Int = INK): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; setPadding(0, d(9), 0, d(9))
+        addView(txt(rotulo, 13f, SOFT), LinearLayout.LayoutParams(d(130), -2))
+        addView(txt(valor, 14f, cor, true), LinearLayout.LayoutParams(0, -2, 1f))
+    }
+
+    private fun telaDetalhe(c: Fb.Conta) {
+        val on = Fb.online(c)
+        conteudo.addView(pequeno("‹  Voltar", SOFT) { detalhe = null; principal() }.apply { }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = d(12) })
+        // cabeçalho
+        val topo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(d(18), d(18), d(18), d(18))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#0B1A4A"), Color.parseColor("#1440A8"), Color.parseColor("#38BDF8"))).apply { cornerRadius = d(16).toFloat() }
+        }
+        val inicial = c.email.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+        val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        l1.addView(txt(inicial, 24f, Color.parseColor("#1440A8"), true).apply { gravity = Gravity.CENTER; background = redondo(Color.WHITE, 99) }, LinearLayout.LayoutParams(d(54), d(54)).apply { rightMargin = d(14) })
+        val nt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        nt.addView(txt(c.email.ifBlank { c.uid }, 16f, Color.WHITE, true))
+        nt.addView(txt(if (on) "● Online agora" else Fb.vistoTexto(c), 13f, if (on) VERDE else Color.parseColor("#C7D7FA"), on))
+        l1.addView(nt, LinearLayout.LayoutParams(0, -2, 1f))
+        topo.addView(l1)
+        conteudo.addView(topo, lp(-1, -2, 12))
+
+        // números
+        val nums = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val diasConta = if (c.criadaEm > 0) ((Fb.agora() - c.criadaEm) / 86_400_000L + 1).coerceAtLeast(1) else 1
+        nums.addView(numero2(Fb.tempo(c.minutosUso), "tempo total"), LinearLayout.LayoutParams(0, -2, 1f))
+        nums.addView(numero2(Fb.tempo(c.minutosUso / diasConta), "média por dia"), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = d(8) })
+        conteudo.addView(nums, lp(-1, -2, 12))
+
+        // informações
+        val (st, cor) = when {
+            !c.ativa -> "Desativada" to ERRO
+            Fb.vencida(c) -> "Vencida" to AMARELO
+            else -> when (Fb.atividade(c)) {
+                Fb.Atividade.ATIVA -> "Ativa (usou nos últimos 7 dias)" to VERDE
+                Fb.Atividade.POUCO -> "Pouco ativa (usou nos últimos 30 dias)" to AMARELO
+                Fb.Atividade.PARADA -> "Parada" to SOFT
+            }
+        }
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(6), d(16), d(6)) }
+        info.addView(infoLinha("Situação", st, cor))
+        info.addView(infoLinha("Acesso", textoPrazo(c)))
+        info.addView(infoLinha("Conta desde", if (c.criadaEm > 0) Fb.dataHora(c.criadaEm) else "—"))
+        info.addView(infoLinha("Última vez online", if (c.visto > 0) Fb.dataHora(c.visto) else "Nunca"))
+        info.addView(infoLinha("Aparelho", c.aparelho.ifBlank { "—" }))
+        info.addView(infoLinha("Versão do app", if (c.versao.isNotBlank()) "v${c.versao}" else "—"))
+        if (c.nota.isNotBlank()) info.addView(infoLinha("Anotação", c.nota, AMARELO))
+        conteudo.addView(info, lp(-1, -2, 14))
+
+        // ações
+        conteudo.addView(titulo("O QUE FAZER"))
+        fun acao(s: String, cor: Int = INK, f: () -> Unit) = conteudo.addView(txt(s, 15f, cor, true).apply {
+            background = redondo(CARD, 12); setPadding(d(16), d(14), d(16), d(14)); toque(this, f)
+        }, lp(-1, -2, 8))
+        acao("✎  ${if (c.nota.isBlank()) "Escrever anotação" else "Mudar anotação"}") { pedeNota(c) }
+        acao("⏱  Pôr prazo ou deixar vitalício") { opcoesPrazo(c) }
+        acao("⧉  Copiar e-mail") { copia(c.email) }
+        acao("✉  Mandar e-mail") {
+            try { startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + c.email)).putExtra(Intent.EXTRA_SUBJECT, "SoundBeat")) }
+            catch (_: Exception) { aviso("Nenhum app de e-mail encontrado") }
+        }
+        acao(if (c.ativa) "⛔  Desativar a conta" else "✓  Reativar a conta", if (c.ativa) ERRO else VERDE) { confirmaAtivar(c) }
+    }
+
+    private fun numero2(valor: String, nome: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(14), d(12), d(14), d(12))
+        addView(txt(valor, 18f, ACC, true)); addView(txt(nome, 12f, SOFT))
+    }
+
+    private fun copia(s: String) {
+        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("email", s))
+        aviso("E-mail copiado")
+    }
+
+    private fun pedeNota(c: Fb.Conta) {
+        val et = campo("Ex.: meu primo, vizinho da rua 3…", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, c.nota)
+        val box = FrameLayout(this).apply { setPadding(d(20), d(8), d(20), 0); addView(et) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Anotação de ${c.email}")
+            .setMessage("Só você vê. Serve pra lembrar quem é a pessoa.").setView(box)
+            .setPositiveButton("Salvar") { _, _ ->
+                val t = et.text.toString().trim().take(120)
+                trabalha({ Fb.anotar(c, t) }) { erro -> if (erro != null) aviso(erro) else { aviso("Anotação salva"); contas = null; carrega() } }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun opcoesPrazo(c: Fb.Conta) {
+        val base = if (c.vence > 0 && !Fb.vencida(c)) "a partir de ${Fb.data(c.vence)}" else "a partir de hoje"
+        val itens = PRAZOS.map { "Mais ${it.second} ($base)" } + (if (c.vence > 0) listOf("Deixar vitalício") else emptyList())
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Prazo de ${c.email}")
+            .setItems(itens.toTypedArray()) { _, i -> if (i < PRAZOS.size) confirmaRenovar(c, PRAZOS[i].first) else confirmaRenovar(c, 0) }.show()
+    }
+
+    private fun confirmaAtivar(c: Fb.Conta) {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (c.ativa) "Desativar ${c.email}?" else "Reativar ${c.email}?")
+            .setMessage(if (c.ativa) "A pessoa sai do SoundBeat em até 15 minutos (com internet)." else "A pessoa volta a usar o SoundBeat.")
+            .setPositiveButton(if (c.ativa) "Desativar" else "Reativar") { _, _ ->
+                trabalha({ Fb.ativar(c, !c.ativa) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    // ================================================================ resumo
+    private fun abaResumo() {
+        val todas = contas ?: return
+        val hoje = Fb.inicioDoDia()
+        val novasHoje = todas.count { it.criadaEm >= hoje }
+        val novas7 = todas.count { it.criadaEm >= hoje - 6 * 86_400_000L }
+        val online = todas.count { Fb.online(it) }
+        val ativas = todas.count { Fb.atividade(it) == Fb.Atividade.ATIVA }
+        val usaramHoje = todas.count { it.visto >= hoje }
+        val total = todas.sumOf { it.minutosUso }
+
+        fun grade(itens: List<Triple<String, String, Int>>) {
+            itens.chunked(2).forEach { par ->
+                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                par.forEachIndexed { i, (v, nome, cor) ->
+                    r.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(14), d(12), d(14), d(12))
+                        addView(txt(v, 22f, cor, true)); addView(txt(nome, 12f, SOFT))
+                    }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i == 1) leftMargin = d(8) })
+                }
+                if (par.size == 1) r.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = d(8) })
+                conteudo.addView(r, lp(-1, -2, 8))
+            }
+        }
+        grade(listOf(
+            Triple(todas.size.toString(), "contas no total", INK),
+            Triple(online.toString(), "online agora", VERDE),
+            Triple(usaramHoje.toString(), "usaram hoje", ACC),
+            Triple(ativas.toString(), "ativas (7 dias)", ACC),
+            Triple(novasHoje.toString(), "contas novas hoje", AMARELO),
+            Triple(novas7.toString(), "novas nos últimos 7 dias", AMARELO),
+            Triple(Fb.tempo(total), "tempo de uso de todos", INK),
+            Triple(Fb.tempo(if (todas.isEmpty()) 0 else total / todas.size), "média por pessoa", INK),
+        ))
+
+        fun lista(tit: String, itens: List<Fb.Conta>, texto: (Fb.Conta) -> String) {
+            conteudo.addView(titulo(tit))
+            if (itens.isEmpty()) { conteudo.addView(txt("Ninguém ainda.", 13f, SOFT).apply { setPadding(d(4), 0, 0, d(6)) }); return }
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(6), d(16), d(6)) }
+            itens.forEachIndexed { i, c ->
+                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(9), 0, d(9)) }
+                r.addView(txt("${i + 1}", 14f, ACC, true), LinearLayout.LayoutParams(d(24), -2))
+                r.addView(txt(c.email.ifBlank { c.uid }, 14f, INK, true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+                r.addView(txt(texto(c), 12f, SOFT))
+                toque(r) { aba = Aba.CONTAS; detalhe = c.uid; principal() }
+                card.addView(r)
+            }
+            conteudo.addView(card, lp(-1, -2, 4))
+        }
+        lista("QUEM MAIS USA", todas.filter { it.minutosUso > 0 }.sortedByDescending { it.minutosUso }.take(5)) { Fb.tempo(it.minutosUso) }
+        lista("CONTAS NOVAS", todas.sortedByDescending { it.criadaEm }.take(5)) { if (it.criadaEm > 0) Fb.data(it.criadaEm) else "" }
+        lista("ONLINE AGORA", todas.filter { Fb.online(it) }.take(10)) { it.aparelho }
+
+        // versões do app em uso
+        conteudo.addView(titulo("VERSÕES DO APP EM USO"))
+        val versoes = todas.filter { it.versao.isNotBlank() }.groupingBy { it.versao }.eachCount().entries.sortedByDescending { it.value }
+        conteudo.addView(txt(if (versoes.isEmpty()) "Ainda sem dados." else versoes.joinToString("   ") { "v${it.key}: ${it.value}" }, 13f, INK).apply {
+            background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12))
+        }, lp(-1, -2, 4))
+
+        // aviso de conta nova
+        conteudo.addView(titulo("AVISOS"))
+        val ligado = Aviso.ligado(this)
+        conteudo.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(12), d(12))
+            val t = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(txt("Avisar quando alguém criar conta", 14f, INK, true))
+            t.addView(txt("Notificação no celular (confere a cada 15 minutos)", 12f, SOFT))
+            addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(pilula(if (ligado) "Ligado" else "Desligado", ligado) { Aviso.muda(this@MainActivity, !ligado); principal() })
+        }, lp(-1, -2, 4))
     }
 
     private fun opcoesConta(c: Fb.Conta) {
         val acoes = mutableListOf<Pair<String, () -> Unit>>()
         val base = if (c.vence > 0 && !Fb.vencida(c)) "a partir de ${Fb.data(c.vence)}" else "a partir de hoje"
-        for ((dias, nome) in PRAZOS.filter { it.first > 0 }) {
-            acoes += "Renovar: mais $nome ($base)" to { confirmaRenovar(c, dias) }
-        }
+        for ((dias, nome) in PRAZOS) acoes += "Pôr prazo: $nome ($base)" to { confirmaRenovar(c, dias) }
         if (c.vence > 0) acoes += "Deixar vitalício" to { confirmaRenovar(c, 0) }
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(if (c.ativa) "Desativar ${c.email}?" else "Reativar ${c.email}?")
-                .setMessage(if (c.ativa) "A pessoa sai do SoundBeat na próxima vez que o app conferir a conta (até 6 horas, com internet)." else "A pessoa volta a usar o SoundBeat.")
+                .setMessage(if (c.ativa) "A pessoa sai do SoundBeat em até 15 minutos (com internet)." else "A pessoa volta a usar o SoundBeat.")
                 .setPositiveButton(if (c.ativa) "Desativar" else "Reativar") { _, _ ->
-                    trabalha({ Fb.ativar(c, !c.ativa) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); chaves = null; contas = null; carrega() } }
+                    trabalha({ Fb.ativar(c, !c.ativa) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
                 }.setNegativeButton("Cancelar", null).show()
         }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(c.email)
@@ -465,9 +543,9 @@ class MainActivity : Activity() {
             val base = maxOf(Fb.agora(), c.vence)
             "O acesso de ${c.email} vai até ${Fb.data(base + dias * 86_400_000L)}."
         }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Renovar o acesso?").setMessage(msg)
-            .setPositiveButton("Renovar") { _, _ ->
-                trabalha({ Fb.renovar(c, dias) }) { erro -> if (erro != null) aviso(erro) else { aviso("Acesso renovado"); chaves = null; contas = null; carrega() } }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(if (dias <= 0) "Deixar vitalício?" else "Pôr prazo?").setMessage(msg)
+            .setPositiveButton("Confirmar") { _, _ ->
+                trabalha({ Fb.renovar(c, dias) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
             }.setNegativeButton("Cancelar", null).show()
     }
 }
