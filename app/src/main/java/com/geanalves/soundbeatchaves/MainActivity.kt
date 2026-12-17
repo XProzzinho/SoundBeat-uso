@@ -507,6 +507,30 @@ class MainActivity : Activity() {
             background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12))
         }, lp(-1, -2, 4))
 
+        // versão mínima: quem estiver numa versão mais velha tem que atualizar
+        conteudo.addView(titulo("VERSÃO MÍNIMA DO SOUNDBEAT"))
+        val vm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
+        vm.addView(txt("Quem estiver numa versão mais velha vê \"Aplicativo desatualizado\" e precisa atualizar pra usar.", 12f, SOFT).apply { maxLines = 3 })
+        val vmTxt = txt("Carregando…", 14f, INK, true).apply { setPadding(0, d(10), 0, d(4)); maxLines = 4 }
+        val vmSub = txt("", 12f, SOFT).apply { maxLines = 4 }
+        vm.addView(vmTxt); vm.addView(vmSub)
+        val vmBts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, d(10), 0, 0) }
+        vm.addView(vmBts)
+        conteudo.addView(vm, lp(-1, -2, 4))
+        thread {
+            val min = Fb.versaoMinima(); val ultima = Fb.ultimaVersaoPublicada()
+            ui.post {
+                if (min == null) { vmTxt.text = "Não deu pra ler agora."; vmSub.text = "Confere a internet e se as regras novas (bloco config) foram coladas no Firebase."; return@post }
+                vmTxt.text = if (min <= 0) "Sem versão mínima: qualquer versão funciona" else "Versão mínima: 1.$min"
+                val velhas = todas.filter { it.versao.isNotBlank() && Fb.numeroVersao(it.versao) in 1 until min }.size
+                vmSub.text = (if (ultima > 0) "Mais nova publicada: 1.$ultima" else "") +
+                    (if (min > 0) "\n$velhas ${if (velhas == 1) "pessoa está" else "pessoas estão"} numa versão mais velha (vão ter que atualizar)" else "")
+                if (ultima > 0 && ultima != min) vmBts.addView(pilula("Exigir a 1.$ultima", true) { confirmaVersao(ultima) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
+                vmBts.addView(pilula("Outro número", false) { pedeVersao(min) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
+                if (min > 0) vmBts.addView(pilula("Desligar", false) { confirmaVersao(0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
+
         // mensagem para todo mundo que usa o SoundBeat
         conteudo.addView(titulo("MENSAGEM PARA TODOS"))
         val msg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
@@ -543,6 +567,25 @@ class MainActivity : Activity() {
             addView(t, LinearLayout.LayoutParams(0, -2, 1f))
             addView(pilula(if (ligado) "Ligado" else "Desligado", ligado) { Aviso.muda(this@MainActivity, !ligado); principal() })
         }, lp(-1, -2, 4))
+    }
+
+    private fun confirmaVersao(n: Int) {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (n <= 0) "Desligar a versão mínima?" else "Exigir a versão 1.$n?")
+            .setMessage(if (n <= 0) "Qualquer versão do SoundBeat volta a funcionar." else "Quem tiver uma versão mais velha que a 1.$n vai ver \"Aplicativo desatualizado\" e vai precisar atualizar. Pode levar até 15 minutos pra aparecer.")
+            .setPositiveButton(if (n <= 0) "Desligar" else "Exigir") { _, _ ->
+                trabalha({ Fb.mudaVersaoMinima(n) }) { e -> if (e != null) aviso(e) else { aviso("Pronto"); principal() } }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun pedeVersao(atual: Int) {
+        val et = campo("Ex.: 68 (ou 1.68)", InputType.TYPE_CLASS_TEXT, if (atual > 0) "1.$atual" else "")
+        val box = FrameLayout(this).apply { setPadding(d(20), d(8), d(20), 0); addView(et) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Versão mínima").setView(box)
+            .setPositiveButton("Continuar") { _, _ ->
+                val n = Fb.numeroVersao(et.text.toString())
+                if (n <= 0 && et.text.isNotBlank()) aviso("Número inválido") else confirmaVersao(n)
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun escreveAviso() {

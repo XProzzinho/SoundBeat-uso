@@ -211,6 +211,29 @@ object Fb {
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("nota")))
         .put("currentDocument", JSONObject().put("exists", true)))).second
 
+    // ================================================================ versão mínima do SoundBeat
+    /** número da versão mínima no banco (config/app). 0 = sem bloqueio; null = não deu para ler */
+    fun versaoMinima(): Int? {
+        val t = token() ?: return null
+        val (cod, j) = req("GET", "$BASE/config/app", null, t)
+        return when (cod) { 200 -> (num(j, "versaoMinima") ?: 0L).toInt(); 404 -> 0; else -> null }
+    }
+    /** muda a versão mínima (0 desliga) */
+    fun mudaVersaoMinima(n: Int): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/config/app").put("fields", JSONObject().put("versaoMinima", n(n.toLong())).put("por", s(email))))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("versaoMinima").put("por")))
+        .put("updateTransforms", JSONArray().put(hora("mudouEm"))))).second
+    /** a versão mais nova do SoundBeat publicada no GitHub (ex.: 68), ou 0 */
+    fun ultimaVersaoPublicada(): Int = try {
+        val c = URL("https://api.github.com/repos/XProzzinho/SoundBeat/releases/latest").openConnection() as HttpURLConnection
+        c.connectTimeout = 10000; c.readTimeout = 15000; c.setRequestProperty("Accept", "application/vnd.github+json"); c.setRequestProperty("User-Agent", "SBPainel")
+        val r = if (c.responseCode == 200) c.inputStream.bufferedReader().use { it.readText() } else ""
+        c.disconnect()
+        JSONObject(r.ifBlank { "{}" }).optString("tag_name").substringAfterLast('.').filter { it.isDigit() }.toIntOrNull() ?: 0
+    } catch (_: Exception) { 0 }
+    /** "1.68" -> 68 */
+    fun numeroVersao(v: String): Int = v.substringAfterLast('.').filter { it.isDigit() }.toIntOrNull() ?: 0
+
     // ================================================================ aviso para todos (aparece no SoundBeat)
     /** o aviso que está valendo agora: (texto, quando foi escrito) ou null */
     fun aviso(): Pair<String, Long>? {
