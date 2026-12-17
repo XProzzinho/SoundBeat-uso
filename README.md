@@ -39,5 +39,5 @@ A lista se atualiza sozinha a cada 30 segundos enquanto o painel está aberto.
 
 - `contas/{uid}`: `email`, `ativa`, `dias`, `inicio`, `criadaEm`, `venceEm` (quando você põe prazo),
   `vistoEm` (última vez online), `minutosUso` (tempo total), `versao`, `aparelho`.
-- `config/anuncios`: `gerais` (ids), `parados`. `clientes/{id}`: `nome`, `anuncios`, `parados`, `aparelho`, `versao`, `tvs`, `vistoEm`. `anuncios/{id}`: `img`.
+- `config/anuncios`: `gerais` (tela cheia), `cantos` (pequenos, no canto do vídeo), `parados`. `clientes/{id}`: `nome`, `anuncios`, `cantos`, `parados`, `aparelho`, `versao`, `tvs`, `vistoEm`. `anuncios/{id}`: `img`.
 - Contas antigas, sem `dias`, valem como **vitalícias**. A coleção `chaves` antiga não é mais usada.
