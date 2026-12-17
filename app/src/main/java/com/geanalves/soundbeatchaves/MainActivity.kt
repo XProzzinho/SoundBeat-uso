@@ -52,11 +52,12 @@ class MainActivity : Activity() {
     private var contas: List<Fb.Conta>? = null
     private var filtro = 0   // 0 todas, 1 online, 2 ativas, 3 paradas
     private var ordem = 0    // 0 online primeiro, 1 mais tempo de uso, 2 mais novas
-    private enum class Aba { CONTAS, RESUMO }
+    private enum class Aba { CONTAS, RESUMO, FESTA }
     private var aba = Aba.CONTAS
     private var detalhe: String? = null   // uid da conta aberta
     private var busca = ""
     private var naTela = false
+    private val beatplay by lazy { BeatPlay(this) { if (!isFinishing && aba == Aba.FESTA && Fb.logado) mostraFesta() } }
 
     private val PRAZOS = listOf(30L to "30 dias", 90L to "90 dias", 365L to "1 ano")
 
@@ -155,8 +156,9 @@ class MainActivity : Activity() {
     // ================================================================ tela principal
     private lateinit var conteudo: LinearLayout
 
-    override fun onResume() { super.onResume(); naTela = true; ui.removeCallbacks(atualizaSozinho); ui.postDelayed(atualizaSozinho, 30_000) }
-    override fun onPause() { super.onPause(); naTela = false; ui.removeCallbacks(atualizaSozinho) }
+    override fun onResume() { super.onResume(); naTela = true; ui.removeCallbacks(atualizaSozinho); ui.postDelayed(atualizaSozinho, 30_000)
+        if (aba == Aba.FESTA && Fb.logado) { beatplay.liga(); mostraFesta() } }
+    override fun onPause() { super.onPause(); naTela = false; ui.removeCallbacks(atualizaSozinho); beatplay.desliga() }
 
     /** a cada 30 segundos, com o painel aberto, busca as contas de novo (para o "online agora" ficar certo) */
     private val atualizaSozinho = object : Runnable {
@@ -165,7 +167,7 @@ class MainActivity : Activity() {
             if (Fb.logado && !ocupado && ::conteudo.isInitialized && contas != null) {
                 thread {
                     val (co, erro) = Fb.contas()
-                    ui.post { if (erro == null && co != null && naTela && !ocupado) { contas = co; Aviso.conhece(this@MainActivity, co); principal() } }
+                    ui.post { if (erro == null && co != null && naTela && !ocupado) { contas = co; Aviso.conhece(this@MainActivity, co); if (aba != Aba.FESTA) principal() } }
                 }
             }
             ui.postDelayed(this, 30_000)
@@ -188,7 +190,7 @@ class MainActivity : Activity() {
         topo.addView(roda, LinearLayout.LayoutParams(d(26), d(26)).apply { rightMargin = d(8) })
         topo.addView(pequeno("Sair", SOFT) {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Sair da conta?")
-                .setPositiveButton("Sair") { _, _ -> Fb.sair(); contas = null; login() }
+                .setPositiveButton("Sair") { _, _ -> Fb.sair(); contas = null; aba = Aba.CONTAS; beatplay.desliga(); login() }
                 .setNegativeButton("Cancelar", null).show()
         })
         col.addView(topo)
@@ -200,13 +202,15 @@ class MainActivity : Activity() {
 
         // abas
         val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(d(14), d(4), d(14), d(8)) }
-        for ((a, nome) in listOf(Aba.CONTAS to "Contas", Aba.RESUMO to "Resumo")) {
+        for ((a, nome) in listOf(Aba.CONTAS to "Contas", Aba.RESUMO to "Resumo", Aba.FESTA to "Festa")) {
             abas.addView(pilula(nome, a == aba && detalhe == null) { aba = a; detalhe = null; busca = ""; principal() },
                 LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = d(4); rightMargin = d(4) })
         }
         col.addView(abas, 1)
 
+        if (aba != Aba.FESTA) beatplay.desliga()
         when {
+            aba == Aba.FESTA && detalhe == null -> { beatplay.liga(); mostraFesta() }
             contas == null -> carrega()
             detalhe != null -> contas!!.firstOrNull { it.uid == detalhe }?.let { telaDetalhe(it) } ?: run { detalhe = null; principal() }
             aba == Aba.RESUMO -> abaResumo()
@@ -446,6 +450,119 @@ class MainActivity : Activity() {
                 trabalha({ Fb.ativar(c, !c.ativa) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
             }.setNegativeButton("Cancelar", null).show()
     }
+
+    // ================================================================ festa (estilo na TV, pelo BeatPlay deste celular)
+    private fun mostraFesta() {
+        if (!::conteudo.isInitialized) return
+        conteudo.removeAllViews()
+        conteudo.addView(titulo("ESTILO DA FESTA NA TV"))
+        fun recado(s: String, cor: Int = SOFT) = conteudo.addView(txt(s, 14f, cor).apply { setPadding(d(4), d(4), d(4), d(14)) }, lp(-1, -2))
+        fun baixar(s: String) = conteudo.addView(botao(s) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/XProzzinho/Trasmiplay/releases/latest/download/Transmiplay.apk"))) }
+            catch (_: Exception) { aviso("Nenhum navegador encontrado") }
+        }, lp(-1, -2))
+        when (beatplay.situacao) {
+            BeatPlay.Situacao.LIGANDO -> recado("Falando com o BeatPlay…")
+            BeatPlay.Situacao.SEM_APP -> { recado("O BeatPlay não está instalado neste celular. O estilo e os anúncios passam por ele.", AMARELO); baixar("Baixar o BeatPlay") }
+            BeatPlay.Situacao.ANTIGO -> { recado("O BeatPlay deste celular é antigo. Atualize pra trocar o estilo e pôr anúncios por aqui.", AMARELO); baixar("Atualizar o BeatPlay") }
+            BeatPlay.Situacao.PRONTO -> {
+                conteudo.removeAllViews()
+                mostraAnuncios()
+                conteudo.addView(titulo("ESTILO DA FESTA NA TV"))
+                recado("Toque num estilo. As TVs ligadas no BeatPlay deste celular trocam na hora.")
+                for (e in beatplay.estilos) {
+                    val marcado = e.chave == beatplay.atual
+                    val card = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        background = redondo(if (marcado) CARD2 else CARD, 14, if (marcado) 2 else 1, if (marcado) ACC else Color.parseColor("#2E2E2A"))
+                        setPadding(d(16), d(12), d(16), d(12))
+                    }
+                    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    col.addView(txt(e.nome, 15f, INK, true))
+                    if (e.descricao.isNotBlank()) col.addView(txt(e.descricao, 12f, SOFT))
+                    card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+                    if (marcado) card.addView(txt("Na TV", 12f, ACC, true).apply { setPadding(d(10), 0, 0, 0) })
+                    toque(card) { if (!marcado && !beatplay.escolhe(e.chave)) aviso("O BeatPlay não respondeu. Tenta de novo.") }
+                    conteudo.addView(card, lp(-1, -2, 8))
+                }
+            }
+        }
+    }
+
+    /** anúncios: imagens que cobrem a TV entre uma música e outra */
+    private fun mostraAnuncios() {
+        if (beatplay.naoEntrou) { beatplay.naoEntrou = false; aviso("Não deu pra pôr essa imagem. Tenta outra.") }
+        val l = beatplay.anuncios
+        conteudo.addView(titulo("ANÚNCIOS NA TV"))
+        conteudo.addView(txt("Toda vez que troca de música, um anúncio cobre a TV por uns 10 segundos, enquanto o vídeo carrega. " +
+            "Com mais de um, vai revezando.", 14f, SOFT).apply { setPadding(d(4), d(4), d(4), d(14)) }, lp(-1, -2))
+        for (a in l) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = redondo(if (a.ativo) CARD2 else CARD, 14, if (a.ativo) 2 else 1, if (a.ativo) ACC else Color.parseColor("#2E2E2A"))
+                setPadding(d(10), d(10), d(12), d(10))
+            }
+            card.addView(ImageView(this).apply {
+                a.foto?.let { setImageBitmap(it) }; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK)
+                alpha = if (a.ativo) 1f else 0.45f
+            }, LinearLayout.LayoutParams(d(128), d(72)).apply { rightMargin = d(12) })
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(txt(if (a.ativo) "Passando" else "Parado", 15f, if (a.ativo) ACC else SOFT, true))
+            col.addView(txt(if (a.ativo) "Toque pra parar" else "Toque pra passar", 12f, SOFT))
+            card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(pequeno("Apagar", ERRO) {
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Apagar este anúncio?")
+                    .setMessage("Ele sai do BeatPlay e da TV. A foto continua na sua galeria.")
+                    .setPositiveButton("Apagar") { _, _ -> if (!beatplay.tiraAnuncio(a.id)) semBeatPlay() }
+                    .setNegativeButton("Cancelar", null).show()
+            })
+            toque(card) { if (!beatplay.ligaAnuncio(a.id, !a.ativo)) semBeatPlay() }
+            conteudo.addView(card, lp(-1, -2, 8))
+        }
+        if (l.size < BeatPlay.MAX_ANUNCIOS) conteudo.addView(botao("+ Pôr anúncio") {
+            try {
+                startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), "Escolha as imagens"), PEDE_IMAGEM)
+            } catch (_: Exception) { aviso("Nenhuma galeria encontrada") }
+        }, lp(-1, -2, 18).apply { topMargin = d(4) })
+    }
+    private fun semBeatPlay() = aviso("O BeatPlay não respondeu. Tenta de novo.")
+
+    private val PEDE_IMAGEM = 7
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(pedido: Int, resultado: Int, dados: Intent?) {
+        super.onActivityResult(pedido, resultado, dados)
+        if (pedido != PEDE_IMAGEM || resultado != RESULT_OK || dados == null) return
+        val varias = dados.clipData
+        val todas = if (varias != null) (0 until varias.itemCount).mapNotNull { varias.getItemAt(it).uri } else listOfNotNull(dados.data)
+        val cabem = (BeatPlay.MAX_ANUNCIOS - beatplay.anuncios.size).coerceAtLeast(0)
+        if (todas.size > cabem) aviso("Cabem no máximo ${BeatPlay.MAX_ANUNCIOS} anúncios")
+        thread {
+            for (u in todas.take(cabem)) {
+                val f = preparaImagem(u)
+                ui.post { if (f == null) aviso("Não consegui abrir essa imagem") else beatplay.poeAnuncio(f) }
+            }
+        }
+    }
+
+    /** deixa a foto em pé e no tamanho da TV (até 1920), em JPEG */
+    private fun preparaImagem(u: android.net.Uri): java.io.File? = try {
+        val b: android.graphics.Bitmap? = if (Build.VERSION.SDK_INT >= 28) {
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(contentResolver, u)) { dec, info, _ ->
+                dec.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                val k = 1920f / maxOf(info.size.width, info.size.height)
+                if (k < 1f) dec.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
+            }
+        } else {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+            var s = 1; while (maxOf(o.outWidth, o.outHeight) / s > 2560) s *= 2
+            contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) }
+        }
+        if (b == null) null else java.io.File.createTempFile("anuncio", ".jpg", cacheDir).also { f ->
+            f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+        }
+    } catch (_: Throwable) { null }
 
     // ================================================================ resumo
     private fun abaResumo() {
