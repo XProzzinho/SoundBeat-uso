@@ -11,7 +11,8 @@ qualquer pessoa cria a conta no SoundBeat e entra direto. Aqui você vê:
 
 - **Resumo:** contas no total, online agora, quem usou hoje, contas novas (hoje e na semana), tempo de uso de todos,
   média por pessoa, quem mais usa, contas novas, quem está online e as versões do app em uso.
-- **Festa:** escolhe o estilo da tela de festa na TV, pelo BeatPlay instalado neste mesmo celular.
+- **Festa:** escolhe o estilo da tela de festa na TV, pelo BeatPlay instalado neste mesmo celular,
+  e põe **anúncios** (imagens) que cobrem a TV por uns 10 segundos entre uma música e outra.
 - **Aviso de conta nova:** notificação no celular quando alguém cria conta (confere a cada 15 minutos; dá pra desligar no Resumo).
 - **Ordem da lista:** online primeiro, mais tempo de uso ou mais novas.
 

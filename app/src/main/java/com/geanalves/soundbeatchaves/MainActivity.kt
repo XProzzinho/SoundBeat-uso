@@ -463,9 +463,12 @@ class MainActivity : Activity() {
         }, lp(-1, -2))
         when (beatplay.situacao) {
             BeatPlay.Situacao.LIGANDO -> recado("Falando com o BeatPlay…")
-            BeatPlay.Situacao.SEM_APP -> { recado("O BeatPlay não está instalado neste celular. O estilo é trocado por ele.", AMARELO); baixar("Baixar o BeatPlay") }
-            BeatPlay.Situacao.ANTIGO -> { recado("O BeatPlay deste celular é antigo. Atualize pra trocar o estilo por aqui.", AMARELO); baixar("Atualizar o BeatPlay") }
+            BeatPlay.Situacao.SEM_APP -> { recado("O BeatPlay não está instalado neste celular. O estilo e os anúncios passam por ele.", AMARELO); baixar("Baixar o BeatPlay") }
+            BeatPlay.Situacao.ANTIGO -> { recado("O BeatPlay deste celular é antigo. Atualize pra trocar o estilo e pôr anúncios por aqui.", AMARELO); baixar("Atualizar o BeatPlay") }
             BeatPlay.Situacao.PRONTO -> {
+                conteudo.removeAllViews()
+                mostraAnuncios()
+                conteudo.addView(titulo("ESTILO DA FESTA NA TV"))
                 recado("Toque num estilo. As TVs ligadas no BeatPlay deste celular trocam na hora.")
                 for (e in beatplay.estilos) {
                     val marcado = e.chave == beatplay.atual
@@ -485,6 +488,81 @@ class MainActivity : Activity() {
             }
         }
     }
+
+    /** anúncios: imagens que cobrem a TV entre uma música e outra */
+    private fun mostraAnuncios() {
+        if (beatplay.naoEntrou) { beatplay.naoEntrou = false; aviso("Não deu pra pôr essa imagem. Tenta outra.") }
+        val l = beatplay.anuncios
+        conteudo.addView(titulo("ANÚNCIOS NA TV"))
+        conteudo.addView(txt("Toda vez que troca de música, um anúncio cobre a TV por uns 10 segundos, enquanto o vídeo carrega. " +
+            "Com mais de um, vai revezando.", 14f, SOFT).apply { setPadding(d(4), d(4), d(4), d(14)) }, lp(-1, -2))
+        for (a in l) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                background = redondo(if (a.ativo) CARD2 else CARD, 14, if (a.ativo) 2 else 1, if (a.ativo) ACC else Color.parseColor("#2E2E2A"))
+                setPadding(d(10), d(10), d(12), d(10))
+            }
+            card.addView(ImageView(this).apply {
+                a.foto?.let { setImageBitmap(it) }; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK)
+                alpha = if (a.ativo) 1f else 0.45f
+            }, LinearLayout.LayoutParams(d(128), d(72)).apply { rightMargin = d(12) })
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(txt(if (a.ativo) "Passando" else "Parado", 15f, if (a.ativo) ACC else SOFT, true))
+            col.addView(txt(if (a.ativo) "Toque pra parar" else "Toque pra passar", 12f, SOFT))
+            card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(pequeno("Apagar", ERRO) {
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Apagar este anúncio?")
+                    .setMessage("Ele sai do BeatPlay e da TV. A foto continua na sua galeria.")
+                    .setPositiveButton("Apagar") { _, _ -> if (!beatplay.tiraAnuncio(a.id)) semBeatPlay() }
+                    .setNegativeButton("Cancelar", null).show()
+            })
+            toque(card) { if (!beatplay.ligaAnuncio(a.id, !a.ativo)) semBeatPlay() }
+            conteudo.addView(card, lp(-1, -2, 8))
+        }
+        if (l.size < BeatPlay.MAX_ANUNCIOS) conteudo.addView(botao("+ Pôr anúncio") {
+            try {
+                startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                    .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), "Escolha as imagens"), PEDE_IMAGEM)
+            } catch (_: Exception) { aviso("Nenhuma galeria encontrada") }
+        }, lp(-1, -2, 18).apply { topMargin = d(4) })
+    }
+    private fun semBeatPlay() = aviso("O BeatPlay não respondeu. Tenta de novo.")
+
+    private val PEDE_IMAGEM = 7
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(pedido: Int, resultado: Int, dados: Intent?) {
+        super.onActivityResult(pedido, resultado, dados)
+        if (pedido != PEDE_IMAGEM || resultado != RESULT_OK || dados == null) return
+        val varias = dados.clipData
+        val todas = if (varias != null) (0 until varias.itemCount).mapNotNull { varias.getItemAt(it).uri } else listOfNotNull(dados.data)
+        val cabem = (BeatPlay.MAX_ANUNCIOS - beatplay.anuncios.size).coerceAtLeast(0)
+        if (todas.size > cabem) aviso("Cabem no máximo ${BeatPlay.MAX_ANUNCIOS} anúncios")
+        thread {
+            for (u in todas.take(cabem)) {
+                val f = preparaImagem(u)
+                ui.post { if (f == null) aviso("Não consegui abrir essa imagem") else beatplay.poeAnuncio(f) }
+            }
+        }
+    }
+
+    /** deixa a foto em pé e no tamanho da TV (até 1920), em JPEG */
+    private fun preparaImagem(u: android.net.Uri): java.io.File? = try {
+        val b: android.graphics.Bitmap? = if (Build.VERSION.SDK_INT >= 28) {
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(contentResolver, u)) { dec, info, _ ->
+                dec.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                val k = 1920f / maxOf(info.size.width, info.size.height)
+                if (k < 1f) dec.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1))
+            }
+        } else {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) }
+            var s = 1; while (maxOf(o.outWidth, o.outHeight) / s > 2560) s *= 2
+            contentResolver.openInputStream(u)?.use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) }
+        }
+        if (b == null) null else java.io.File.createTempFile("anuncio", ".jpg", cacheDir).also { f ->
+            f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+        }
+    } catch (_: Throwable) { null }
 
     // ================================================================ resumo
     private fun abaResumo() {
