@@ -32,11 +32,11 @@ import kotlin.concurrent.thread
 
 /** Painel do dono do SoundBeat: quem tem conta, quem está online, quanto tempo usou e se está ativo. Visual neon roxo/azul. */
 class MainActivity : Activity() {
-    private val BG = Color.parseColor("#121212")
-    private val CARD = Color.parseColor("#1E1E24")
-    private val CARD2 = Color.parseColor("#16213A")
-    private val INK = Color.parseColor("#F1F5FF")
-    private val SOFT = Color.parseColor("#B3B3B3")
+    private val BG = Color.parseColor("#0C0C0C")
+    private val CARD = Color.parseColor("#161616")
+    private val CARD2 = Color.parseColor("#1C1C1A")
+    private val INK = Color.parseColor("#F5F5F0")
+    private val SOFT = Color.parseColor("#A3A39A")
     private val ACC = Color.parseColor("#5AA9FF")
     private val ROXO = Color.parseColor("#1440A8")
     private val AZUL = Color.parseColor("#38BDF8")
@@ -65,11 +65,11 @@ class MainActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         Fb.init(this)
-        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0A0A0A")
+        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0C0C0C")
         tela = FrameLayout(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#0B1A4A"), BG, BG))
+            setBackgroundColor(BG)
         }
-        setContentView(tela)
+        setContentView(tela); Fonte.liga(this)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         if (Fb.logado) { Aviso.liga(this); principal() } else login()
     }
@@ -83,7 +83,7 @@ class MainActivity : Activity() {
     private fun redondo(cor: Int, r: Int, borda: Int = 0, corBorda: Int = 0) = GradientDrawable().apply {
         setColor(cor); cornerRadius = d(r).toFloat(); if (borda > 0) setStroke(d(borda), corBorda)
     }
-    private fun degrade(r: Int = 99) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(ROXO, AZUL)).apply { cornerRadius = d(r).toFloat() }
+    private fun degrade(r: Int = 99) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#3B82F6"), Color.parseColor("#1D4ED8"))).apply { cornerRadius = d(r).toFloat() }
     private fun lp(w: Int, h: Int, baixo: Int = 0) = LinearLayout.LayoutParams(w, h).apply { bottomMargin = d(baixo) }
     private fun toque(v: View, f: () -> Unit) { v.isClickable = true; v.setOnClickListener { if (!ocupado) f() } }
 
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
         text = s; textSize = 14f; gravity = Gravity.CENTER
         setTextColor(if (marcada) Color.WHITE else SOFT)
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        background = if (marcada) degrade() else redondo(CARD, 99, 1, Color.parseColor("#2B3A5C"))
+        background = if (marcada) degrade() else redondo(CARD, 99, 1, Color.parseColor("#2E2E2A"))
         setPadding(d(16), d(10), d(16), d(10))
         toque(this, f)
     }
@@ -107,8 +107,8 @@ class MainActivity : Activity() {
     private fun campo(dica: String, tipo: Int, valor: String = "") = EditText(this).apply {
         hint = dica; setHintTextColor(Color.parseColor("#6B7280")); setTextColor(INK); textSize = 16f
         isSingleLine = true; inputType = tipo; setText(valor)
-        background = redondo(CARD, 14, 1, Color.parseColor("#2B3A5C")); setPadding(d(16), d(14), d(16), d(14))
-        setOnFocusChangeListener { v, foco -> v.background = redondo(CARD, 14, if (foco) 2 else 1, if (foco) ACC else Color.parseColor("#2B3A5C")) }
+        background = redondo(CARD, 14, 1, Color.parseColor("#2E2E2A")); setPadding(d(16), d(14), d(16), d(14))
+        setOnFocusChangeListener { v, foco -> v.background = redondo(CARD, 14, if (foco) 2 else 1, if (foco) ACC else Color.parseColor("#2E2E2A")) }
     }
     private fun titulo(s: String) = txt(s, 13f, ACC, true).apply { setPadding(d(4), d(8), 0, d(8)) }
 
@@ -174,7 +174,7 @@ class MainActivity : Activity() {
 
     private fun principal() {
         tela.removeAllViews(); botaoLogin = null
-        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0A0A0A")
+        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0C0C0C")
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tela.addView(col)
 
@@ -507,6 +507,55 @@ class MainActivity : Activity() {
             background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12))
         }, lp(-1, -2, 4))
 
+        // versão mínima: quem estiver numa versão mais velha tem que atualizar
+        conteudo.addView(titulo("VERSÃO MÍNIMA DO SOUNDBEAT"))
+        val vm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
+        vm.addView(txt("Quem estiver numa versão mais velha vê \"Aplicativo desatualizado\" e precisa atualizar pra usar.", 12f, SOFT).apply { maxLines = 3 })
+        val vmTxt = txt("Carregando…", 14f, INK, true).apply { setPadding(0, d(10), 0, d(4)); maxLines = 4 }
+        val vmSub = txt("", 12f, SOFT).apply { maxLines = 4 }
+        vm.addView(vmTxt); vm.addView(vmSub)
+        val vmBts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, d(10), 0, 0) }
+        vm.addView(vmBts)
+        conteudo.addView(vm, lp(-1, -2, 4))
+        thread {
+            val min = Fb.versaoMinima(); val ultima = Fb.ultimaVersaoPublicada()
+            ui.post {
+                if (min == null) { vmTxt.text = "Não deu pra ler agora."; vmSub.text = "Confere a internet e se as regras novas (bloco config) foram coladas no Firebase."; return@post }
+                vmTxt.text = if (min <= 0) "Sem versão mínima: qualquer versão funciona" else "Versão mínima: 1.$min"
+                val velhas = todas.filter { it.versao.isNotBlank() && Fb.numeroVersao(it.versao) in 1 until min }.size
+                vmSub.text = (if (ultima > 0) "Mais nova publicada: 1.$ultima" else "") +
+                    (if (min > 0) "\n$velhas ${if (velhas == 1) "pessoa está" else "pessoas estão"} numa versão mais velha (vão ter que atualizar)" else "")
+                if (ultima > 0 && ultima != min) vmBts.addView(pilula("Exigir a 1.$ultima", true) { confirmaVersao(ultima) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
+                vmBts.addView(pilula("Outro número", false) { pedeVersao(min) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
+                if (min > 0) vmBts.addView(pilula("Desligar", false) { confirmaVersao(0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
+
+        // mensagem para todo mundo que usa o SoundBeat
+        conteudo.addView(titulo("MENSAGEM PARA TODOS"))
+        val msg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
+        val atual = txt("Carregando…", 13f, SOFT)
+        msg.addView(txt("Aparece uma vez no SoundBeat de cada pessoa (ex.: versão nova, manutenção).", 12f, SOFT))
+        msg.addView(atual.apply { setPadding(0, d(10), 0, d(10)) })
+        val bts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        bts.addView(pilula("Escrever mensagem", true) { escreveAviso() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
+        val apaga = pilula("Apagar", false) {
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Apagar a mensagem?")
+                .setMessage("Quem ainda não viu não vai ver mais.")
+                .setPositiveButton("Apagar") { _, _ -> trabalha({ Fb.mandaAviso("") }) { e -> if (e != null) aviso(e) else { aviso("Mensagem apagada"); principal() } } }
+                .setNegativeButton("Cancelar", null).show()
+        }
+        bts.addView(apaga, LinearLayout.LayoutParams(0, -2, 1f))
+        msg.addView(bts)
+        conteudo.addView(msg, lp(-1, -2, 4))
+        thread {
+            val a = Fb.aviso()
+            ui.post {
+                if (a == null) { atual.text = "Nenhuma mensagem no ar agora."; apaga.visibility = View.GONE }
+                else { atual.text = "No ar desde ${Fb.dataHora(a.second)}:\n“${a.first}”"; atual.setTextColor(INK); atual.maxLines = 8 }
+            }
+        }
+
         // aviso de conta nova
         conteudo.addView(titulo("AVISOS"))
         val ligado = Aviso.ligado(this)
@@ -518,6 +567,38 @@ class MainActivity : Activity() {
             addView(t, LinearLayout.LayoutParams(0, -2, 1f))
             addView(pilula(if (ligado) "Ligado" else "Desligado", ligado) { Aviso.muda(this@MainActivity, !ligado); principal() })
         }, lp(-1, -2, 4))
+    }
+
+    private fun confirmaVersao(n: Int) {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (n <= 0) "Desligar a versão mínima?" else "Exigir a versão 1.$n?")
+            .setMessage(if (n <= 0) "Qualquer versão do SoundBeat volta a funcionar." else "Quem tiver uma versão mais velha que a 1.$n vai ver \"Aplicativo desatualizado\" e vai precisar atualizar. Pode levar até 15 minutos pra aparecer.")
+            .setPositiveButton(if (n <= 0) "Desligar" else "Exigir") { _, _ ->
+                trabalha({ Fb.mudaVersaoMinima(n) }) { e -> if (e != null) aviso(e) else { aviso("Pronto"); principal() } }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun pedeVersao(atual: Int) {
+        val et = campo("Ex.: 68 (ou 1.68)", InputType.TYPE_CLASS_TEXT, if (atual > 0) "1.$atual" else "")
+        val box = FrameLayout(this).apply { setPadding(d(20), d(8), d(20), 0); addView(et) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Versão mínima").setView(box)
+            .setPositiveButton("Continuar") { _, _ ->
+                val n = Fb.numeroVersao(et.text.toString())
+                if (n <= 0 && et.text.isNotBlank()) aviso("Número inválido") else confirmaVersao(n)
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun escreveAviso() {
+        val et = campo("Ex.: Saiu versão nova! Atualize em SoundBeat › Atualização", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE, "")
+        et.isSingleLine = false; et.minLines = 3; et.maxLines = 6
+        val box = FrameLayout(this).apply { setPadding(d(20), d(8), d(20), 0); addView(et) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Mensagem para todos")
+            .setMessage("Vai aparecer uma vez no SoundBeat de cada pessoa.").setView(box)
+            .setPositiveButton("Mandar") { _, _ ->
+                val t = et.text.toString().trim().take(400)
+                if (t.isEmpty()) { aviso("Escreve a mensagem"); return@setPositiveButton }
+                trabalha({ Fb.mandaAviso(t) }) { e -> if (e != null) aviso(e) else { aviso("Mensagem enviada"); principal() } }
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun opcoesConta(c: Fb.Conta) {
