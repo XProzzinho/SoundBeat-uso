@@ -41,11 +41,14 @@ class Aviso : JobService() {
             if (!ligado(c)) return
             val js = c.getSystemService(JobScheduler::class.java) ?: return
             if (js.getPendingJob(JOB) != null) return
-            js.schedule(JobInfo.Builder(JOB, ComponentName(c, Aviso::class.java))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setPeriodic(15 * 60_000L)
-                .setPersisted(true)
-                .build())
+            // nunca deixa o aviso derrubar o painel: se o Android recusar, só fica sem o aviso
+            try {
+                js.schedule(JobInfo.Builder(JOB, ComponentName(c, Aviso::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(15 * 60_000L)
+                    .setPersisted(true)
+                    .build())
+            } catch (_: Exception) {}
         }
         private fun desliga(c: Context) { c.getSystemService(JobScheduler::class.java)?.cancel(JOB) }
 
