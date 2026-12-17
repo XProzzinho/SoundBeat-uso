@@ -503,7 +503,7 @@ class MainActivity : Activity() {
         // versões do app em uso
         conteudo.addView(titulo("VERSÕES DO APP EM USO"))
         val versoes = todas.filter { it.versao.isNotBlank() }.groupingBy { it.versao }.eachCount().entries.sortedByDescending { it.value }
-        conteudo.addView(txt(if (versoes.isEmpty()) "Ainda sem dados." else versoes.joinToString("   ") { "v${it.key}: ${it.value}" }, 13f, INK, linhas = 6).apply {
+        conteudo.addView(txt(if (versoes.isEmpty()) "Ainda sem dados." else versoes.joinToString("   ") { "v${it.key}: ${it.value}" }, 13f, INK).apply {
             background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12))
         }, lp(-1, -2, 4))
 
@@ -514,7 +514,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(12), d(12))
             val t = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             t.addView(txt("Avisar quando alguém criar conta", 14f, INK, true))
-            t.addView(txt("Notificação no celular (confere a cada 15 minutos)", 12f, SOFT, linhas = 2))
+            t.addView(txt("Notificação no celular (confere a cada 15 minutos)", 12f, SOFT))
             addView(t, LinearLayout.LayoutParams(0, -2, 1f))
             addView(pilula(if (ligado) "Ligado" else "Desligado", ligado) { Aviso.muda(this@MainActivity, !ligado); principal() })
         }, lp(-1, -2, 4))
