@@ -59,7 +59,7 @@ class MainActivity : Activity() {
     private var naTela = false
     private val beatplay by lazy { BeatPlay(this) { if (!isFinishing && Fb.logado && !ocupado) { if (aba == Aba.FESTA) mostraFesta() else if (aba == Aba.ANUNCIOS) antigosMudaram() } } }
 
-    private val PRAZOS = listOf(30L to "30 dias", 90L to "90 dias", 365L to "1 ano")
+    private val PRAZOS = listOf(30L to "30 dias", 90L to "90 dias", 100L to "100 dias", 365L to "1 ano")
 
     private fun d(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -259,7 +259,7 @@ class MainActivity : Activity() {
     private fun textoPrazo(c: Fb.Conta) = when {
         c.vence <= 0 -> "Acesso vitalício"
         Fb.vencida(c) -> "Venceu em ${Fb.data(c.vence)}"
-        else -> "Vence em ${Fb.data(c.vence)}"
+        else -> { val n = Fb.diasQueFaltam(c); (if (n == 1L) "Falta 1 dia" else "Faltam $n dias") + " · vence em ${Fb.data(c.vence)}" }
     }
 
     /** "vitalício" em dourado, com o símbolo do infinito pequeno na frente */
@@ -402,7 +402,7 @@ class MainActivity : Activity() {
         }
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(6), d(16), d(6)) }
         info.addView(infoLinha("Situação", st, cor))
-        info.addView(infoLinha("Acesso", textoPrazo(c)).also { if (c.vence <= 0) dourado((it as LinearLayout).getChildAt(1) as TextView, 11) })
+        info.addView(infoLinha("Acesso", textoPrazo(c)).also { val v = (it as LinearLayout).getChildAt(1) as TextView; if (c.vence <= 0) dourado(v, 11) else if (!Fb.vencida(c)) v.setTextColor(Color.parseColor("#C9CDD3")) })
         info.addView(infoLinha("Conta desde", if (c.criadaEm > 0) Fb.dataHora(c.criadaEm) else "—"))
         info.addView(infoLinha("Última vez online", if (c.visto > 0) Fb.dataHora(c.visto) else "Nunca"))
         info.addView(infoLinha("Aparelho", c.aparelho.ifBlank { "—" }))
