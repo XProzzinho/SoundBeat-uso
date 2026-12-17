@@ -32,11 +32,11 @@ import kotlin.concurrent.thread
 
 /** Painel do dono do SoundBeat: quem tem conta, quem está online, quanto tempo usou e se está ativo. Visual neon roxo/azul. */
 class MainActivity : Activity() {
-    private val BG = Color.parseColor("#121212")
-    private val CARD = Color.parseColor("#1E1E24")
-    private val CARD2 = Color.parseColor("#16213A")
-    private val INK = Color.parseColor("#F1F5FF")
-    private val SOFT = Color.parseColor("#B3B3B3")
+    private val BG = Color.parseColor("#0C0C0C")
+    private val CARD = Color.parseColor("#161616")
+    private val CARD2 = Color.parseColor("#1C1C1A")
+    private val INK = Color.parseColor("#F5F5F0")
+    private val SOFT = Color.parseColor("#A3A39A")
     private val ACC = Color.parseColor("#5AA9FF")
     private val ROXO = Color.parseColor("#1440A8")
     private val AZUL = Color.parseColor("#38BDF8")
@@ -65,11 +65,11 @@ class MainActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         Fb.init(this)
-        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0A0A0A")
+        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0C0C0C")
         tela = FrameLayout(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Color.parseColor("#0B1A4A"), BG, BG))
+            setBackgroundColor(BG)
         }
-        setContentView(tela)
+        setContentView(tela); Fonte.liga(this)
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
         if (Fb.logado) { Aviso.liga(this); principal() } else login()
     }
@@ -83,7 +83,7 @@ class MainActivity : Activity() {
     private fun redondo(cor: Int, r: Int, borda: Int = 0, corBorda: Int = 0) = GradientDrawable().apply {
         setColor(cor); cornerRadius = d(r).toFloat(); if (borda > 0) setStroke(d(borda), corBorda)
     }
-    private fun degrade(r: Int = 99) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(ROXO, AZUL)).apply { cornerRadius = d(r).toFloat() }
+    private fun degrade(r: Int = 99) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#3B82F6"), Color.parseColor("#1D4ED8"))).apply { cornerRadius = d(r).toFloat() }
     private fun lp(w: Int, h: Int, baixo: Int = 0) = LinearLayout.LayoutParams(w, h).apply { bottomMargin = d(baixo) }
     private fun toque(v: View, f: () -> Unit) { v.isClickable = true; v.setOnClickListener { if (!ocupado) f() } }
 
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
         text = s; textSize = 14f; gravity = Gravity.CENTER
         setTextColor(if (marcada) Color.WHITE else SOFT)
         typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        background = if (marcada) degrade() else redondo(CARD, 99, 1, Color.parseColor("#2B3A5C"))
+        background = if (marcada) degrade() else redondo(CARD, 99, 1, Color.parseColor("#2E2E2A"))
         setPadding(d(16), d(10), d(16), d(10))
         toque(this, f)
     }
@@ -107,8 +107,8 @@ class MainActivity : Activity() {
     private fun campo(dica: String, tipo: Int, valor: String = "") = EditText(this).apply {
         hint = dica; setHintTextColor(Color.parseColor("#6B7280")); setTextColor(INK); textSize = 16f
         isSingleLine = true; inputType = tipo; setText(valor)
-        background = redondo(CARD, 14, 1, Color.parseColor("#2B3A5C")); setPadding(d(16), d(14), d(16), d(14))
-        setOnFocusChangeListener { v, foco -> v.background = redondo(CARD, 14, if (foco) 2 else 1, if (foco) ACC else Color.parseColor("#2B3A5C")) }
+        background = redondo(CARD, 14, 1, Color.parseColor("#2E2E2A")); setPadding(d(16), d(14), d(16), d(14))
+        setOnFocusChangeListener { v, foco -> v.background = redondo(CARD, 14, if (foco) 2 else 1, if (foco) ACC else Color.parseColor("#2E2E2A")) }
     }
     private fun titulo(s: String) = txt(s, 13f, ACC, true).apply { setPadding(d(4), d(8), 0, d(8)) }
 
@@ -174,7 +174,7 @@ class MainActivity : Activity() {
 
     private fun principal() {
         tela.removeAllViews(); botaoLogin = null
-        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0A0A0A")
+        window.statusBarColor = BG; window.navigationBarColor = Color.parseColor("#0C0C0C")
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         tela.addView(col)
 

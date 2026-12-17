@@ -33,18 +33,18 @@ import kotlin.math.sin
 
 /** Peças do visual neon das telas de login: fundo, onda animada, campos com ícone, aviso e botão. */
 object Neon {
-    val CARD = Color.parseColor("#151B2B")
-    val CARD_FOCO = Color.parseColor("#1A2440")
-    val BORDA = Color.parseColor("#2B3A5C")
-    val INK = Color.parseColor("#F1F5FF")
-    val SOFT = Color.parseColor("#9CA3AF")
+    val CARD = Color.parseColor("#161616")
+    val CARD_FOCO = Color.parseColor("#1C1C1A")
+    val BORDA = Color.parseColor("#2E2E2A")
+    val INK = Color.parseColor("#F5F5F0")
+    val SOFT = Color.parseColor("#A3A39A")
     val ACC = Color.parseColor("#5AA9FF")
     val ROXO = Color.parseColor("#1440A8")
     val AZUL = Color.parseColor("#38BDF8")
     val ERRO = Color.parseColor("#FB7185")
     val VERDE = Color.parseColor("#86EFAC")
     val TOPO = Color.parseColor("#0B1A4A")
-    val BASE = Color.parseColor("#0B1430")
+    val BASE = Color.parseColor("#0C0C0C")
 
     fun d(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
     fun d(c: Context, v: Float) = v * c.resources.displayMetrics.density
@@ -52,7 +52,7 @@ object Neon {
 
     /** degradê roxo que vai do topo até o fim da tela */
     fun fundo() = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(TOPO, Color.parseColor("#0A1430"), Color.parseColor("#0A0F1F"), BASE))
+        intArrayOf(TOPO, Color.parseColor("#0C0C0C"), Color.parseColor("#0C0C0C"), BASE))
 
     /** monta a tela inteira: fundo, ondas embaixo e o conteúdo centralizado por cima (rola se não couber) */
     fun tela(a: Activity, conteudo: LinearLayout): View {
@@ -211,7 +211,7 @@ object Neon {
             private set
 
         init {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(ROXO, Color.parseColor("#1D4ED8"), AZUL))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#3B82F6"), Color.parseColor("#1D4ED8")))
                 .apply { cornerRadius = d(c, 99f) }
             elevation = d(c, 8f)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = ACC; outlineAmbientShadowColor = ACC }
