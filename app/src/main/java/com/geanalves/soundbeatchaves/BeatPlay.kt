@@ -13,7 +13,6 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
-import java.io.File
 import java.util.concurrent.Executors
 
 /**
@@ -23,17 +22,16 @@ import java.util.concurrent.Executors
 class BeatPlay(private val ctx: Context, private val mudou: () -> Unit) {
     enum class Situacao { LIGANDO, PRONTO, SEM_APP, ANTIGO }
     class Estilo(val chave: String, val nome: String, val descricao: String)
-    class Anuncio(val id: String, val ativo: Boolean, val foto: Bitmap?)
+    /** anúncio antigo, guardado só neste celular. pronto = é um dos "Anuncie aqui" que agora vão pela internet */
+    class Anuncio(val id: String, val ativo: Boolean, val foto: Bitmap?, val pronto: Boolean)
 
     var situacao = Situacao.LIGANDO; private set
     var estilos: List<Estilo> = emptyList(); private set
     var atual = ""; private set
     var anuncios: List<Anuncio> = emptyList(); private set
-    /** imagens escolhidas na galeria, esperando o BeatPlay receber */
-    private val esperando = ArrayDeque<File>()
-    /** a última imagem não entrou (a tela avisa e apaga) */
-    var naoEntrou = false
     private val fotos = HashMap<String, Bitmap>()
+    private val prontos = HashSet<String>()
+    private val originais by lazy { listOf("anuncio1.jpg", "anuncio2.jpg").map { n -> ctx.assets.open("anuncios/$n").use { it.readBytes() } } }
     private val fundo = Executors.newSingleThreadExecutor()
 
     private val ui = Handler(Looper.getMainLooper())
@@ -57,7 +55,7 @@ class BeatPlay(private val ctx: Context, private val mudou: () -> Unit) {
             val primeira = situacao != Situacao.PRONTO
             situacao = Situacao.PRONTO
             mudou()
-            if (primeira) { mandaAnuncio(Bundle()); mandaEsperando() }
+            if (primeira) { mandaAnuncio(Bundle()) }
         }
     })
 
@@ -91,49 +89,23 @@ class BeatPlay(private val ctx: Context, private val mudou: () -> Unit) {
         val ids = b.getStringArrayList("ids") ?: return
         val ativos = b.getBooleanArray("ativos") ?: BooleanArray(ids.size) { true }
         @Suppress("DEPRECATION") val imgs = b.getParcelableArrayList<ParcelFileDescriptor>("imgs") ?: arrayListOf()
-        val ok = b.getBoolean("ok", true)
         fundo.execute {
             ids.forEachIndexed { i, id ->
                 val pfd = imgs.getOrNull(i) ?: return@forEachIndexed
                 try {
-                    if (id !in fotos) BitmapFactory.decodeFileDescriptor(pfd.fileDescriptor, null,
-                        BitmapFactory.Options().apply { inSampleSize = 4 })?.let { fotos[id] = it }
+                    if (id !in fotos) {
+                        val bytes = java.io.FileInputStream(pfd.fileDescriptor).readBytes()
+                        if (originais.any { it.contentEquals(bytes) }) prontos += id
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 4 })?.let { fotos[id] = it }
+                    }
                 } catch (_: Throwable) {} finally { try { pfd.close() } catch (_: Exception) {} }
             }
             fotos.keys.retainAll(ids.toSet())
-            val l = ids.mapIndexed { i, id -> Anuncio(id, ativos.getOrElse(i) { true }, fotos[id]) }
-            ui.post { anuncios = l; if (!ok) naoEntrou = true; mudou(); poeProntos() }
+            val l = ids.mapIndexed { i, id -> Anuncio(id, ativos.getOrElse(i) { true }, fotos[id], id in prontos) }
+            ui.post { anuncios = l; mudou() }
         }
     }
 
-    /** os dois "Anuncie aqui" que já vêm no painel: entram sozinhos uma vez só (se apagar, não voltam) */
-    private fun poeProntos() {
-        val p = ctx.getSharedPreferences("sb_anuncios", Context.MODE_PRIVATE)
-        if (p.getBoolean("prontos", false) || porta == null || anuncios.size + 2 > MAX_ANUNCIOS) return
-        p.edit().putBoolean("prontos", true).apply()
-        try {
-            for (n in listOf("anuncio1.jpg", "anuncio2.jpg")) {
-                val f = File.createTempFile("pronto", ".jpg", ctx.cacheDir)
-                ctx.assets.open("anuncios/$n").use { i -> f.outputStream().use { i.copyTo(it) } }
-                poeAnuncio(f)
-            }
-        } catch (_: Exception) {}
-    }
-
-    /** imagem da galeria, já no tamanho da TV; vai assim que o BeatPlay estiver ligado */
-    fun poeAnuncio(f: File) { esperando.addLast(f); if (situacao == Situacao.PRONTO && porta != null) mandaEsperando() }
-    private fun mandaEsperando() {
-        while (esperando.isNotEmpty()) {
-            val f = esperando.first()
-            val foi = try {
-                ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                    mandaAnuncio(Bundle().apply { putString("acao", "poe"); putParcelable("img", pfd) })
-                }
-            } catch (_: Exception) { false }
-            if (!foi) return   // fica na espera pra quando ligar de novo
-            esperando.removeFirst(); f.delete()   // o BeatPlay já está com o arquivo aberto
-        }
-    }
     fun ligaAnuncio(id: String, ativo: Boolean): Boolean = mandaAnuncio(Bundle().apply { putString("acao", "liga"); putString("id", id); putBoolean("ativo", ativo) })
     fun tiraAnuncio(id: String): Boolean = mandaAnuncio(Bundle().apply { putString("acao", "tira"); putString("id", id) })
     private fun mandaAnuncio(b: Bundle): Boolean = try {
@@ -160,6 +132,5 @@ class BeatPlay(private val ctx: Context, private val mudou: () -> Unit) {
         private const val ESTILOS = 11
         private const val ANUNCIO = 5
         private const val ANUNCIOS = 12
-        const val MAX_ANUNCIOS = 20
     }
 }

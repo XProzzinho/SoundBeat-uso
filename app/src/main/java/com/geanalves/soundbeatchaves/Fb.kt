@@ -20,9 +20,11 @@ import java.util.TimeZone
  */
 object Fb {
     private val API_KEY = BuildConfig.FIREBASE_API_KEY
-    private val PROJETO = BuildConfig.FIREBASE_PROJECT_ID
+    @Volatile private var PROJETO = BuildConfig.FIREBASE_PROJECT_ID
     private val DOCS get() = "projects/$PROJETO/databases/(default)/documents"
-    private val BASE get() = "https://firestore.googleapis.com/v1/$DOCS"
+    /** nos testes aponta pro banco de mentira */
+    @Volatile var servidor = "https://firestore.googleapis.com"
+    private val BASE get() = "$servidor/v1/$DOCS"
     private const val DIA = 86_400_000L
 
     /** o app foi gerado com as configurações do Firebase? */
@@ -233,6 +235,82 @@ object Fb {
     } catch (_: Exception) { 0 }
     /** "1.68" -> 68 */
     fun numeroVersao(v: String): Int = v.substringAfterLast('.').filter { it.isDigit() }.toIntOrNull() ?: 0
+
+    // ================================================================ anúncios da TV (pela internet, em todos os BeatPlay)
+    /** um lugar que tem anúncios: os gerais (todos os aparelhos) ou um cliente */
+    class Anuncios(val ids: List<String>, val parados: Set<String>, val prontos: Boolean)
+    /** um BeatPlay instalado */
+    class Cliente(val id: String, val nome: String, val aparelho: String, val versao: String, val tvs: Long,
+                  val criado: Long, val visto: Long, val anuncios: Anuncios) {
+        /** o mesmo código que aparece no BeatPlay dele, em Configurações */
+        val codigo get() = id.take(6).uppercase().let { it.take(3) + "-" + it.drop(3) }
+        /** o app dá sinal a cada 10 minutos enquanto está ligado */
+        val online get() = visto > 0 && agora() - visto < 16 * 60_000L
+    }
+    private fun textos(doc: JSONObject, nome: String): List<String> {
+        val a = campo(doc, nome)?.optJSONObject("arrayValue")?.optJSONArray("values") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it).optString("stringValue") }.filter { it.isNotEmpty() }
+    }
+    private fun nomeAlvo(cliente: String?) = if (cliente == null) "$DOCS/config/anuncios" else "$DOCS/clientes/$cliente"
+    private fun campoAlvo(cliente: String?) = if (cliente == null) "gerais" else "anuncios"
+
+    /** gerais + clientes, ou a mensagem de erro */
+    fun anunciosEClientes(): Triple<Anuncios?, List<Cliente>, String?> {
+        val t = token() ?: return Triple(null, emptyList(), "Sua sessão acabou. Entre de novo.")
+        val (cod, g) = req("GET", "$BASE/config/anuncios", null, t)
+        if (cod != 200 && cod != 404) return Triple(null, emptyList(), if (cod == -1) "Sem internet. Confere a conexão e tenta de novo." else "Não deu para ler os anúncios agora ($cod).")
+        val (docs, erro) = lista("clientes")
+        if (docs == null) return Triple(null, emptyList(), if (erro != null && erro.startsWith("O banco")) "Falta colar as regras novas no Firebase (Firestore Database > Regras > Publicar)." else erro)
+        val cl = docs.map { Cliente(id(it), str(it, "nome"), str(it, "aparelho"), str(it, "versao"), num(it, "tvs") ?: 0, data(it, "criadoEm") ?: 0, data(it, "vistoEm") ?: 0,
+            Anuncios(textos(it, "anuncios"), textos(it, "parados").toSet(), true)) }
+            .sortedWith(compareByDescending<Cliente> { it.online }.thenByDescending { it.visto })
+        return Triple(Anuncios(textos(g, "gerais"), textos(g, "parados").toSet(), bool(g, "prontos") == true), cl, null)
+    }
+
+    private fun pastaFotos() = java.io.File(ctx.filesDir, "anuncios").apply { mkdirs() }
+    /** a imagem do anúncio (baixa uma vez e guarda) */
+    fun fotoAnuncio(a: String): java.io.File? {
+        if (a.isEmpty() || !a.all { it.isLetterOrDigit() }) return null
+        val f = java.io.File(pastaFotos(), "$a.jpg"); if (f.isFile) return f
+        val (cod, doc) = req("GET", "$BASE/anuncios/$a", null, token() ?: return null)
+        if (cod != 200) return null
+        return try {
+            val tmp = java.io.File(pastaFotos(), "$a.tmp")
+            tmp.writeBytes(android.util.Base64.decode(campo(doc, "img")!!.getString("bytesValue"), android.util.Base64.DEFAULT))
+            if (tmp.renameTo(f)) f else null
+        } catch (_: Exception) { null }
+    }
+
+    private fun muda(nome: String, vararg t: JSONObject) = JSONObject().put("transform", JSONObject().put("document", nome).put("fieldTransforms", JSONArray(t.toList())))
+    private fun array(campo: String, op: String, ids: List<String>) = JSONObject().put("fieldPath", campo)
+        .put(op, JSONObject().put("values", JSONArray(ids.map { s(it) })))
+
+    /** põe imagens (JPEG) nos gerais (cliente = null) ou num cliente só */
+    fun poeAnuncios(cliente: String?, imagens: List<ByteArray>, prontos: Boolean = false): String? {
+        val w = JSONArray(); val ids = ArrayList<String>()
+        for (b in imagens) {
+            val a = java.util.UUID.randomUUID().toString().replace("-", ""); ids += a
+            w.put(JSONObject().put("update", JSONObject().put("name", "$DOCS/anuncios/$a").put("fields", JSONObject()
+                .put("img", JSONObject().put("bytesValue", android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)))))
+                .put("updateTransforms", JSONArray().put(hora("criadoEm"))))
+        }
+        if (prontos) w.put(JSONObject().put("update", JSONObject().put("name", nomeAlvo(null)).put("fields", JSONObject().put("prontos", b(true))))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("prontos"))))
+        w.put(muda(nomeAlvo(cliente), array(campoAlvo(cliente), "appendMissingElements", ids)))
+        return commit(w).second
+    }
+    fun paraAnuncio(cliente: String?, a: String, parado: Boolean): String? =
+        commit(JSONArray().put(muda(nomeAlvo(cliente), array("parados", if (parado) "appendMissingElements" else "removeAllFromArray", listOf(a))))).second
+    fun apagaAnuncio(cliente: String?, a: String): String? = commit(JSONArray()
+        .put(muda(nomeAlvo(cliente), array(campoAlvo(cliente), "removeAllFromArray", listOf(a)), array("parados", "removeAllFromArray", listOf(a))))
+        .put(JSONObject().put("delete", "$DOCS/anuncios/$a"))).second.also { if (it == null) java.io.File(pastaFotos(), "$a.jpg").delete() }
+    fun nomeiaCliente(c: Cliente, nome: String): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/clientes/${c.id}").put("fields", JSONObject().put("nome", s(nome))))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("nome")))
+        .put("currentDocument", JSONObject().put("exists", true)))).second
+    /** tira da lista e apaga os anúncios dele (se o app ainda estiver em uso, ele volta como novo) */
+    fun tiraCliente(c: Cliente): String? = commit(JSONArray().put(JSONObject().put("delete", "$DOCS/clientes/${c.id}"))
+        .apply { c.anuncios.ids.forEach { put(JSONObject().put("delete", "$DOCS/anuncios/$it")) } }).second
 
     // ================================================================ aviso para todos (aparece no SoundBeat)
     /** o aviso que está valendo agora: (texto, quando foi escrito) ou null */

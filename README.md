@@ -11,8 +11,9 @@ qualquer pessoa cria a conta no SoundBeat e entra direto. Aqui você vê:
 
 - **Resumo:** contas no total, online agora, quem usou hoje, contas novas (hoje e na semana), tempo de uso de todos,
   média por pessoa, quem mais usa, contas novas, quem está online e as versões do app em uso.
-- **Festa:** escolhe o estilo da tela de festa na TV, pelo BeatPlay instalado neste mesmo celular,
-  e põe **anúncios** (imagens) que cobrem a TV por uns 10 segundos entre uma música e outra.
+- **Festa:** escolhe o estilo da tela de festa na TV, pelo BeatPlay instalado neste mesmo celular.
+- **Anúncios:** imagens que cobrem a TV por uns 10 segundos entre as músicas, em todos os BeatPlay instalados (**para todos**)
+  ou só num cliente. Cada BeatPlay aparece sozinho na lista, com o código que está nas Configurações dele.
 - **Aviso de conta nova:** notificação no celular quando alguém cria conta (confere a cada 15 minutos; dá pra desligar no Resumo).
 - **Ordem da lista:** online primeiro, mais tempo de uso ou mais novas.
 
@@ -38,4 +39,5 @@ A lista se atualiza sozinha a cada 30 segundos enquanto o painel está aberto.
 
 - `contas/{uid}`: `email`, `ativa`, `dias`, `inicio`, `criadaEm`, `venceEm` (quando você põe prazo),
   `vistoEm` (última vez online), `minutosUso` (tempo total), `versao`, `aparelho`.
+- `config/anuncios`: `gerais` (ids), `parados`. `clientes/{id}`: `nome`, `anuncios`, `parados`, `aparelho`, `versao`, `tvs`, `vistoEm`. `anuncios/{id}`: `img`.
 - Contas antigas, sem `dias`, valem como **vitalícias**. A coleção `chaves` antiga não é mais usada.
