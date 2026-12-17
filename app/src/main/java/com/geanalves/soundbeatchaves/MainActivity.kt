@@ -527,10 +527,13 @@ class MainActivity : Activity() {
             }
             gerais = g; clientes = cl
             principal()
+            val y = rolagem; rolagem = 0
+            if (y > 0) (conteudo.parent as? ScrollView)?.let { sv -> sv.post { sv.scrollTo(0, y) } }
         }
     }
     /** faz uma mudança no banco e mostra de novo */
-    private fun mudaAnuncio(f: () -> String?) = trabalha(f) { erro -> if (erro != null) aviso(erro) else carregaAnuncios() }
+    private fun mudaAnuncio(f: () -> String?) = trabalha(f) { erro -> if (erro != null) aviso(erro) else { rolagem = (conteudo.parent as? ScrollView)?.scrollY ?: 0; carregaAnuncios() } }
+    private var rolagem = 0   // depois de uma mudança a tela volta no mesmo lugar
 
     /** o quadradinho com a imagem: mostra a guardada ou baixa por trás */
     private fun miniatura(a: String, acesa: Boolean) = ImageView(this).apply {
@@ -541,12 +544,14 @@ class MainActivity : Activity() {
             if (b != null) ui.post { miniaturas[a] = b; setImageBitmap(b) }
         }
     }
-    private fun cartaoAnuncio(img: ImageView, ativo: Boolean, apaga: String, alterna: () -> Unit, tira: () -> Unit) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+    private fun cartaoAnuncio(img: ImageView, ativo: Boolean, apaga: String, alterna: () -> Unit, tira: () -> Unit, onde: String? = null, escolhe: () -> Unit = {}) {
+        val fora = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             background = redondo(if (ativo) CARD2 else CARD, 14, if (ativo) 2 else 1, if (ativo) ACC else Color.parseColor("#2E2E2A"))
             setPadding(d(10), d(10), d(12), d(10))
         }
+        val card = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        fora.addView(card)
         card.addView(img, LinearLayout.LayoutParams(d(128), d(72)).apply { rightMargin = d(12) })
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(txt(if (ativo) "Passando" else "Parado", 15f, if (ativo) ACC else SOFT, true))
@@ -557,17 +562,70 @@ class MainActivity : Activity() {
                 .setPositiveButton("Apagar") { _, _ -> tira() }.setNegativeButton("Cancelar", null).show()
         })
         toque(card) { alterna() }
-        conteudo.addView(card, lp(-1, -2, 8))
+        if (onde != null) fora.addView(txt("Onde passa: $onde  ›", 14f, ACC, true).apply {
+            background = redondo(BG, 10); setPadding(d(12), d(11), d(12), d(11)); toque(this, escolhe)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = d(10) })
+        conteudo.addView(fora, lp(-1, -2, 8))
+    }
+    private fun nomeCliente(c: Fb.Cliente) = c.nome.ifBlank { "Cliente ${c.codigo}" }
+    /** "todos", "todos, menos Bar do João", "só Bar do João", "3 clientes" */
+    private fun ondePassa(a: String, canto: Boolean, g: Fb.Anuncios): String {
+        val (sim, nao) = clientes.partition { it.recebe(a, canto, g) }
+        return if (a in g.lista(canto)) when (nao.size) { 0 -> "todos os clientes"; 1 -> "todos, menos ${nomeCliente(nao[0])}"; else -> "todos, menos ${nao.size} clientes" }
+        else when (sim.size) { 0 -> "nenhum cliente"; 1 -> "só ${nomeCliente(sim[0])}"; else -> "só ${sim.size} clientes" }
+    }
+    /** a lista pra marcar em quais clientes o anúncio passa */
+    private fun pedeOnde(a: String, canto: Boolean, g: Fb.Anuncios) {
+        val cl = clientes.toList()
+        val nomes = listOf("Clientes novos (quem instalar depois)") + cl.map { it.nome.ifBlank { "Sem nome" } + " · " + it.codigo }
+        val marcas = BooleanArray(nomes.size) { if (it == 0) a in g.lista(canto) else cl[it - 1].recebe(a, canto, g) }
+        val dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Onde esse anúncio passa?")
+            .setMultiChoiceItems(nomes.toTypedArray(), marcas) { _, i, v -> marcas[i] = v }
+            .setPositiveButton("Salvar") { _, _ ->
+                val marcados = cl.filterIndexed { i, _ -> marcas[i + 1] }.map { it.id }.toSet()
+                mudaAnuncio { Fb.escolheOnde(a, canto, marcas[0], marcados, g, cl) }
+            }.setNegativeButton("Cancelar", null).setNeutralButton("Marcar todos", null).create()
+        dlg.show()
+        // este botão não fecha a lista: marca tudo, ou desmarca se já estava tudo marcado
+        dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            val v = !marcas.all { it }
+            for (i in marcas.indices) { marcas[i] = v; dlg.listView.setItemChecked(i, v) }
+        }
+    }
+    /** na tela do cliente: liga ou desliga nele cada anúncio da lista geral */
+    private fun geraisNoCliente(c: Fb.Cliente, g: Fb.Anuncios, canto: Boolean) {
+        val ids = g.divididos(canto); if (ids.isEmpty()) return
+        conteudo.addView(txt("Da lista geral: toque pra ligar ou desligar neste cliente.", 13f, SOFT).apply { setPadding(d(4), 0, d(4), d(8)) }, lp(-1, -2))
+        for (a in ids) {
+            val sim = c.recebe(a, canto, g); val parado = a in g.parados
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(10), d(8), d(12), d(8))
+                background = redondo(if (sim) CARD2 else CARD, 14, 1, if (sim) ACC else Color.parseColor("#2E2E2A"))
+            }
+            card.addView(miniatura(a, sim && !parado), LinearLayout.LayoutParams(d(96), d(54)).apply { rightMargin = d(12) })
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(txt(if (sim) "✓  Passa aqui" else "Não passa aqui", 15f, if (sim) ACC else SOFT, true))
+            if (parado) col.addView(txt("Parado em todos", 12f, AMARELO))
+            card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            toque(card) {
+                val marcados = clientes.filter { if (it.id == c.id) !sim else it.recebe(a, canto, g) }.map { it.id }.toSet()
+                mudaAnuncio { Fb.escolheOnde(a, canto, a in g.lista(canto), marcados, g, clientes) }
+            }
+            conteudo.addView(card, lp(-1, -2, 8))
+        }
+        conteudo.addView(View(this), lp(1, d(10)))
     }
     /** a lista de anúncios dos gerais (alvo = null) ou de um cliente, com o botão de pôr */
-    private fun listaAnuncios(alvo: String?, an: Fb.Anuncios, canto: Boolean, botaoPor: String) {
-        val ids = if (canto) an.cantos else an.ids
+    private fun listaAnuncios(c: Fb.Cliente?, g: Fb.Anuncios, canto: Boolean, botaoPor: String) {
+        val ids = if (c == null) g.divididos(canto) else c.proprios(canto, g)
+        val parados = if (c == null) g.parados else c.anuncios.parados
         for (a in ids) {
-            val parado = a in an.parados
-            cartaoAnuncio(miniatura(a, !parado), !parado, if (alvo == null) "Ele sai de todos os clientes." else "Ele sai da TV desse cliente.",
-                { mudaAnuncio { Fb.paraAnuncio(alvo, a, !parado) } }, { mudaAnuncio { Fb.apagaAnuncio(alvo, a, canto) } })
+            val parado = a in parados
+            cartaoAnuncio(miniatura(a, !parado), !parado, if (c == null) "Ele sai de todos os clientes." else "Ele sai da TV desse cliente.",
+                { mudaAnuncio { Fb.paraAnuncio(c?.id, a, !parado) } }, { mudaAnuncio { Fb.apagaAnuncio(a, canto, g, clientes) } },
+                ondePassa(a, canto, g)) { pedeOnde(a, canto, g) }
         }
-        if (ids.size < MAX_ANUNCIOS) conteudo.addView(botao(botaoPor) { escolheImagens(alvo, canto) }, lp(-1, -2, 18).apply { topMargin = d(4) })
+        if (ids.size < MAX_ANUNCIOS) conteudo.addView(botao(botaoPor) { escolheImagens(c?.id, canto) }, lp(-1, -2, 18).apply { topMargin = d(4) })
     }
     private fun paragrafo(s: String) = conteudo.addView(txt(s, 14f, SOFT).apply { setPadding(d(4), d(2), d(4), d(14)) }, lp(-1, -2))
 
@@ -576,24 +634,24 @@ class MainActivity : Activity() {
         val aberto = cliente?.let { id -> clientes.firstOrNull { it.id == id } }
         if (aberto != null) { telaCliente(aberto, g); return }
         cliente = null
-        conteudo.addView(titulo("PARA TODOS · TELA CHEIA"))
-        paragrafo("Passam na TV de todos os clientes, e de quem instalar depois, por uns 8 segundos a cada troca de música.")
-        listaAnuncios(null, g, false, "+ Pôr na tela cheia de todos")
-        conteudo.addView(titulo("PARA TODOS · CANTO DO VÍDEO"))
-        paragrafo("Pequeno, em cima, à esquerda: 20 segundos a cada 2 minutos de vídeo." + if (g.cantos.isEmpty()) " Sem nenhum aqui, o canto usa os da tela cheia." else "")
-        listaAnuncios(null, g, true, "+ Pôr no canto de todos")
+        conteudo.addView(titulo("TELA CHEIA"))
+        paragrafo("Por uns 8 segundos, a cada troca de música. Um anúncio novo passa em todos os clientes; toque em \"Onde passa\" pra escolher.")
+        listaAnuncios(null, g, false, "+ Pôr na tela cheia")
+        conteudo.addView(titulo("CANTO DO VÍDEO"))
+        paragrafo("Pequeno, em cima, à esquerda: 20 segundos a cada 2 minutos de vídeo." + if (g.divididos(true).isEmpty()) " Sem nenhum aqui, o canto usa os da tela cheia." else "")
+        listaAnuncios(null, g, true, "+ Pôr no canto do vídeo")
 
         val antigos = beatplay.anuncios.filter { !it.pronto }
         if (antigos.isNotEmpty()) {
             conteudo.addView(titulo("SÓ NESTE CELULAR"))
-            paragrafo("Você pôs antes dos anúncios irem pela internet. Passam só nas suas TVs. Pra mandar pros clientes, ponha a imagem em Para todos.")
+            paragrafo("Você pôs antes dos anúncios irem pela internet. Passam só nas suas TVs. Pra mandar pros clientes, ponha a imagem em Tela cheia.")
             for (a in antigos) cartaoAnuncio(ImageView(this).apply { a.foto?.let { setImageBitmap(it) }; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }, a.ativo,
                 "Ele sai do BeatPlay deste celular.", { if (!beatplay.ligaAnuncio(a.id, !a.ativo)) semBeatPlay() }, { if (!beatplay.tiraAnuncio(a.id)) semBeatPlay() })
         }
 
         conteudo.addView(titulo("CLIENTES (${clientes.size})"))
         paragrafo(if (clientes.isEmpty()) "Quem tiver o BeatPlay novo aparece aqui sozinho quando abrir o app."
-            else "Toque num cliente pra dar o nome e pôr anúncios só dele. O código é o mesmo que aparece no BeatPlay dele, em Configurações.")
+            else "Toque num cliente pra dar o nome, escolher o que passa nele e pôr anúncios só dele. O código é o mesmo que aparece no BeatPlay dele, em Configurações.")
         if (clientes.isEmpty()) return
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun mostra() {
@@ -621,8 +679,8 @@ class MainActivity : Activity() {
         l.addView(txt(c.codigo, 13f, ACC, true))
         card.addView(l)
         card.addView(txt(vistoCliente(c), 13f, if (c.online) VERDE else SOFT).apply { setPadding(0, d(3), 0, 0) })
-        val n = c.anuncios.ids.size + c.anuncios.cantos.size
-        card.addView(txt(listOf(c.aparelho, if (n == 0) "só os gerais" else if (n == 1) "1 anúncio próprio" else "$n anúncios próprios").filter { it.isNotBlank() }.joinToString(" · "), 12f, SOFT).apply { setPadding(0, d(2), 0, 0) })
+        val g = gerais; val n = if (g == null) 0 else c.proprios(false, g).size + c.proprios(true, g).size
+        card.addView(txt(listOf(c.aparelho, if (n == 0) "sem anúncio próprio" else if (n == 1) "1 anúncio próprio" else "$n anúncios próprios").filter { it.isNotBlank() }.joinToString(" · "), 12f, SOFT).apply { setPadding(0, d(2), 0, 0) })
         toque(card) { cliente = c.id; principal() }
         return card
     }
@@ -638,22 +696,21 @@ class MainActivity : Activity() {
         if (c.criado > 0) info.addView(infoLinha("Cliente desde", Fb.data(c.criado)))
         conteudo.addView(info, lp(-1, -2, 10))
         conteudo.addView(pequeno(if (c.nome.isBlank()) "✎  Dar um nome" else "✎  Mudar o nome") { pedeNomeCliente(c) }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = d(14) })
-        conteudo.addView(titulo("SÓ DESTE CLIENTE · TELA CHEIA"))
-        val ng = g.ids.count { it !in g.parados }
-        paragrafo("Na troca de música, por uns 8 segundos. Revezam com os gerais (" + (if (ng == 1) "1 passando" else "$ng passando") + ").")
-        listaAnuncios(c.id, c.anuncios, false, "+ Pôr na tela cheia")
-        conteudo.addView(titulo("SÓ DESTE CLIENTE · CANTO DO VÍDEO"))
-        val nc = g.cantos.count { it !in g.parados }
-        paragrafo("Pequeno, em cima, à esquerda: 20 segundos a cada 2 minutos de vídeo." + when {
-            g.cantos.isNotEmpty() -> " Revezam com os gerais do canto (" + (if (nc == 1) "1 passando" else "$nc passando") + ")."
-            c.anuncios.cantos.isEmpty() -> " Sem nenhum aqui, o canto usa os da tela cheia."
-            else -> ""
-        })
-        listaAnuncios(c.id, c.anuncios, true, "+ Pôr no canto do vídeo")
+        if (c.antigo) conteudo.addView(txt("Esse cliente precisa atualizar o BeatPlay (v88 ou mais nova) pra tudo que você escolher aqui valer na TV dele.", 13f, AMARELO)
+            .apply { setPadding(d(4), 0, d(4), d(12)) }, lp(-1, -2))
+        conteudo.addView(titulo("TELA CHEIA"))
+        paragrafo("Na troca de música, por uns 8 segundos. Os ligados revezam.")
+        geraisNoCliente(c, g, false)
+        listaAnuncios(c, g, false, "+ Pôr um só dele na tela cheia")
+        conteudo.addView(titulo("CANTO DO VÍDEO"))
+        paragrafo("Pequeno, em cima, à esquerda: 20 segundos a cada 2 minutos de vídeo." +
+            if (g.divididos(true).isEmpty() && c.anuncios.cantos.isEmpty()) " Sem nenhum aqui, o canto usa os da tela cheia." else "")
+        geraisNoCliente(c, g, true)
+        listaAnuncios(c, g, true, "+ Pôr um só dele no canto")
         conteudo.addView(pequeno("Tirar da lista", ERRO) {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Tirar ${c.nome.ifBlank { c.codigo }} da lista?")
-                .setMessage("Apaga o nome e os anúncios dele. Se ele ainda usa o BeatPlay, volta a aparecer sem nome e continua com os gerais.")
-                .setPositiveButton("Tirar") { _, _ -> cliente = null; mudaAnuncio { Fb.tiraCliente(c) } }.setNegativeButton("Cancelar", null).show()
+                .setMessage("Apaga o nome e os anúncios que são só dele. Se ele ainda usa o BeatPlay, volta a aparecer sem nome e continua com os gerais.")
+                .setPositiveButton("Tirar") { _, _ -> cliente = null; mudaAnuncio { Fb.tiraCliente(c, g) } }.setNegativeButton("Cancelar", null).show()
         }, LinearLayout.LayoutParams(-2, -2))
     }
     private fun pedeNomeCliente(c: Fb.Cliente) {
@@ -684,8 +741,8 @@ class MainActivity : Activity() {
         val canto = notas().getBoolean("canto", false)
         val varias = dados.clipData
         val todas = if (varias != null) (0 until varias.itemCount).mapNotNull { varias.getItemAt(it).uri } else listOfNotNull(dados.data)
-        val la = if (alvo == null) gerais else clientes.firstOrNull { it.id == alvo }?.anuncios
-        val tem = (if (canto) la?.cantos else la?.ids)?.size ?: 0
+        val ge = gerais
+        val tem = if (ge == null) 0 else if (alvo == null) ge.divididos(canto).size else clientes.firstOrNull { it.id == alvo }?.proprios(canto, ge)?.size ?: 0
         val cabem = (MAX_ANUNCIOS - tem).coerceAtLeast(0)
         if (todas.size > cabem) aviso("Cabem no máximo $MAX_ANUNCIOS anúncios")
         aba = Aba.ANUNCIOS; detalhe = null; cliente = alvo
