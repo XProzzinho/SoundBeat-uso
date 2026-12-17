@@ -9,7 +9,14 @@ qualquer pessoa cria a conta no SoundBeat e entra direto. Aqui você vê:
 - se a pessoa é **ativa** (usou nos últimos 7 dias), **pouco ativa** (nos últimos 30) ou **parada**;
 - o aparelho e a versão do app.
 
-Toque numa conta para **desativar/reativar** ou pôr um **prazo** (30 dias, 90 dias, 1 ano, ou vitalício).
+- **Resumo:** contas no total, online agora, quem usou hoje, contas novas (hoje e na semana), tempo de uso de todos,
+  média por pessoa, quem mais usa, contas novas, quem está online e as versões do app em uso.
+- **Aviso de conta nova:** notificação no celular quando alguém cria conta (confere a cada 15 minutos; dá pra desligar no Resumo).
+- **Ordem da lista:** online primeiro, mais tempo de uso ou mais novas.
+
+Toque numa conta para ver tudo dela (tempo total, média por dia, quando criou, última vez online, aparelho, versão) e:
+escrever uma **anotação** que só você vê (ex.: "meu primo"), **pôr prazo** (30 dias, 90 dias, 1 ano, ou vitalício),
+**copiar** ou **mandar e-mail**, e **desativar/reativar**.
 A lista se atualiza sozinha a cada 30 segundos enquanto o painel está aberto.
 
 **Baixar:** https://github.com/XProzzinho/SoundBeat-uso/releases/latest/download/SoundBeatChaves.apk

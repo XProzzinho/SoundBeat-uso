@@ -111,7 +111,8 @@ object Fb {
     // ================================================================ dados
     class Conta(val uid: String, val email: String, val ativa: Boolean, val dias: Long,
                 val vence: Long /* 0 = vitalício */, val criadaEm: Long,
-                val visto: Long /* 0 = nunca */, val minutosUso: Long, val versao: String, val aparelho: String)
+                val visto: Long /* 0 = nunca */, val minutosUso: Long, val versao: String, val aparelho: String,
+                val nota: String /* anotação do dono */)
 
     enum class Atividade { ATIVA, POUCO, PARADA }
 
@@ -158,6 +159,13 @@ object Fb {
         else -> "$dias dias"
     }
 
+    fun dataHora(ms: Long): String = if (ms <= 0) "" else SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale("pt", "BR")).format(Date(ms))
+
+    /** meia-noite de hoje (hora do celular) em ms */
+    fun inicioDoDia(): Long = java.util.Calendar.getInstance().apply {
+        timeInMillis = agora(); set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
     fun data(ms: Long): String = if (ms <= 0) "" else SimpleDateFormat("dd/MM/yyyy", Locale("pt", "BR")).format(Date(ms))
 
     /** lê uma coleção inteira (página por página). Devolve os documentos ou a mensagem de erro */
@@ -192,11 +200,17 @@ object Fb {
             val vence = data(it, "venceEm")
                 ?: if (dias > 0) ((data(it, "inicio") ?: data(it, "criadaEm"))?.let { ini -> ini + dias * DIA } ?: 0) else 0
             Conta(id(it), str(it, "email"), bool(it, "ativa") != false, dias, vence, data(it, "criadaEm") ?: 0,
-                data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"))
+                data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"))
         }.sortedWith(compareByDescending<Conta> { online(it) }.thenByDescending { it.visto }.thenByDescending { it.criadaEm }) to null
     }
 
     // ================================================================ mudar
+    /** anotação que só o dono vê (ex.: "meu primo") */
+    fun anotar(c: Conta, nota: String): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("nota", s(nota))))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("nota")))
+        .put("currentDocument", JSONObject().put("exists", true)))).second
+
     fun ativar(c: Conta, ativa: Boolean): String? = commit(JSONArray().put(JSONObject()
         .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("ativa", b(ativa))))
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("ativa")))
