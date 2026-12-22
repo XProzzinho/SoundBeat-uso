@@ -529,6 +529,16 @@ object Fb {
         return commit(JSONArray().put(escrita)).second
     }
 
+    // ---------------------------------------------------------------- recados das pessoas
+    data class Recado(val id: String, val uid: String, val email: String, val nome: String, val tipo: String, val texto: String, val versao: String, val nivel: String, val quando: Long)
+    fun recados(): Pair<List<Recado>?, String?> {
+        val (docs, erro) = lista("recados")
+        if (docs == null) return null to erro
+        return docs.map { d -> Recado(d.optString("name").substringAfterLast("/"), str(d, "uid"), str(d, "email"), str(d, "nome"), str(d, "tipo"),
+            str(d, "texto"), str(d, "versao"), str(d, "nivel"), data(d, "criadoEm") ?: 0) }.sortedByDescending { it.quando } to null
+    }
+    fun apagaRecado(id: String): String? = commit(JSONArray().put(JSONObject().put("delete", "$DOCS/recados/$id"))).second
+
     private fun commit(escritas: JSONArray): Pair<Int, String?> {
         val t = token() ?: return 0 to "Sua sessão acabou. Entre de novo."
         val (cod, j) = req("POST", "$BASE:commit", JSONObject().put("writes", escritas).toString(), t)

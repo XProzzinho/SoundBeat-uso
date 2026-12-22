@@ -53,7 +53,8 @@ class MainActivity : Activity() {
     private var contas: List<Fb.Conta>? = null
     private var filtro = 0   // 0 todas, 1 online, 2 ativas, 3 paradas
     private var ordem = 0    // 0 online primeiro, 1 mais tempo de uso, 2 mais novas
-    private enum class Aba { CONTAS, RESUMO, FESTA, ANUNCIOS }
+    private enum class Aba { CONTAS, RESUMO, RECADOS, FESTA, ANUNCIOS }
+    private var recados: List<Fb.Recado>? = null
     private var aba = Aba.CONTAS
     private var detalhe: String? = null   // uid da conta aberta
     private var busca = ""
@@ -206,7 +207,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.parseColor("#1440A8")
         val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#0B1A4A"), Color.parseColor("#1440A8"), Color.parseColor("#1D4ED8"))) }
-        for ((a, par) in listOf(Aba.CONTAS to (R.drawable.nav_contas to "Contas"), Aba.RESUMO to (R.drawable.nav_resumo to "Resumo"),
+        for ((a, par) in listOf(Aba.CONTAS to (R.drawable.nav_contas to "Contas"), Aba.RESUMO to (R.drawable.nav_resumo to "Resumo"), Aba.RECADOS to (R.drawable.nav_recados to "Recados"),
                 Aba.FESTA to (R.drawable.nav_festa to "Festa"), Aba.ANUNCIOS to (R.drawable.nav_anuncios to "Anúncios"))) {
             val on = a == aba
             val cor = if (on) Color.WHITE else Color.parseColor("#A9C2F2")
@@ -225,6 +226,7 @@ class MainActivity : Activity() {
             contas == null -> carrega()
             detalhe != null -> contas!!.firstOrNull { it.uid == detalhe }?.let { telaDetalhe(it) } ?: run { detalhe = null; principal() }
             aba == Aba.RESUMO -> abaResumo()
+            aba == Aba.RECADOS -> abaRecados()
             else -> abaContas()
         }
     }
@@ -619,6 +621,45 @@ class MainActivity : Activity() {
                 catch (_: Exception) { aviso("Nenhum app de e-mail encontrado") }
             }))
         grupo("CONTA", listOf(Triple(if (c.ativa) "⛔" else "✓", if (c.ativa) "Desativar a conta" else "Reativar a conta") { confirmaAtivar(c) }), perigo = c.ativa)
+    }
+
+    // ================================================================ recados (sugestões e problemas)
+    private fun abaRecados() {
+        val l = recados
+        if (l == null) {
+            conteudo.addView(txt("Carregando os recados…", 14f, SOFT).apply { setPadding(d(4), d(10), 0, 0) })
+            trabalha({ Fb.recados() }) { (lista, erro) -> if (lista == null) { conteudo.removeAllViews(); conteudo.addView(txt(erro ?: "Não deu pra ler", 14f, ERRO)) } else { recados = lista; principal() } }
+            return
+        }
+        conteudo.addView(titulo("SUGESTÕES E PROBLEMAS"))
+        val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        topo.addView(txt(if (l.isEmpty()) "Nenhum recado ainda." else "${l.size} recado${if (l.size == 1) "" else "s"}. Toque num pra ver as opções.", 14f, SOFT), LinearLayout.LayoutParams(0, -2, 1f))
+        topo.addView(pequeno("Atualizar") { recados = null; principal() })
+        conteudo.addView(topo, lp(-1, -2, 12))
+        if (l.isEmpty()) conteudo.addView(txt("Quando alguém mandar uma sugestão ou problema pelo SoundMusic (Configurações › Sugestões e problemas), aparece aqui.", 13f, SOFT))
+        for (r in l) {
+            val (ic, nomeTipo, cor) = when (r.tipo) { "problema" -> Triple("🐞", "Problema", ERRO); "falta" -> Triple("🧩", "Está faltando", AMARELO); else -> Triple("💡", "Sugestão", ACC) }
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 16); setPadding(d(16), d(14), d(16), d(14)) }
+            val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            l1.addView(txt("$ic  $nomeTipo", 13f, cor, true), LinearLayout.LayoutParams(0, -2, 1f))
+            l1.addView(txt(Fb.dataHora(r.quando), 11f, SOFT))
+            card.addView(l1)
+            card.addView(txt(r.texto, 15f, INK).apply { setPadding(0, d(8), 0, d(8)) })
+            val nv = when (r.nivel) { "prata" -> "🥈 Prata"; "ouro" -> "⭐ Ouro"; "diamante" -> "💎 Diamante"; else -> "Sem Premium" }
+            card.addView(txt("${r.nome.ifBlank { r.email }} · $nv · v${r.versao}", 12f, SOFT))
+            toque(card) {
+                val ops = arrayOf("👤  Abrir a conta dessa pessoa", "⧉  Copiar o texto", "🗑  Apagar o recado")
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("$ic  $nomeTipo")
+                    .setItems(ops) { _, i ->
+                        when (i) {
+                            0 -> { aba = Aba.CONTAS; detalhe = r.uid; principal() }
+                            1 -> { (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("recado", r.texto)); aviso("Texto copiado") }
+                            else -> trabalha({ Fb.apagaRecado(r.id) }) { e -> if (e != null) aviso(e) else { recados = recados?.filter { it.id != r.id }; principal() } }
+                        }
+                    }.show()
+            }
+            conteudo.addView(card, lp(-1, -2, 10))
+        }
     }
 
     private fun numero2(valor: String, nome: String) = LinearLayout(this).apply {
