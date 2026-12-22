@@ -132,7 +132,7 @@ class MainActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(d(26), d(32), d(26), d(40)) }
         // fundo roxo até embaixo, ondas neon no pé e o conteúdo no meio da tela
         tela.addView(Neon.tela(this, col), FrameLayout.LayoutParams(-1, -1))
-        col.addView(ImageView(this).apply { setImageResource(R.drawable.logo_soundbeat) }, lp(d(130), d(130), 6))
+        col.addView(ImageView(this).apply { setImageResource(R.drawable.app_painel) }, lp(d(130), d(130), 6))
         col.addView(txt("Music Painel", 25f, INK, true).apply { gravity = Gravity.CENTER }, lp(-1, -2, 4))
         col.addView(txt("Entre com a sua conta de administrador", 14f, SOFT).apply { gravity = Gravity.CENTER }, lp(-1, -2, 24))
         val email = campo("E-mail", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, Fb.email)
@@ -183,7 +183,7 @@ class MainActivity : Activity() {
 
         // topo
         val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(18), d(18), d(14), d(6)) }
-        topo.addView(ImageView(this).apply { setImageResource(R.drawable.logo_soundbeat) }, LinearLayout.LayoutParams(d(40), d(40)).apply { rightMargin = d(10) })
+        topo.addView(ImageView(this).apply { setImageResource(R.drawable.app_painel) }, LinearLayout.LayoutParams(d(40), d(40)).apply { rightMargin = d(10) })
         val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         t.addView(txt("Music Painel", 19f, INK, true)); t.addView(txt(Fb.email, 12f, SOFT))
         topo.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
@@ -648,8 +648,31 @@ class MainActivity : Activity() {
         val link = campo("https://… (link do download)", android.text.InputType.TYPE_TEXT_VARIATION_URI or android.text.InputType.TYPE_CLASS_TEXT, atual?.link.orEmpty())
         val texto = campo("Texto (ex.: Baixe o SoundMusic)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, atual?.texto?.ifBlank { null } ?: "Baixe o SoundMusic")
         conteudo.addView(link, lp(-1, -2, 8)); conteudo.addView(texto, lp(-1, -2, 10))
+        // escolher o ícone do app que aparece no anúncio
+        var icone = atual?.icone?.ifBlank { null } ?: "soundmusic"
+        conteudo.addView(txt("Ícone do anúncio", 13f, SOFT, true).apply { setPadding(d(4), d(4), 0, d(8)) }, lp(-1, -2))
+        val icones = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        conteudo.addView(icones, lp(-1, -2, 12))
+        fun bmp(id: String): android.graphics.Bitmap? = AnuncioQr.APPS.firstOrNull { it.first == id }?.let { android.graphics.BitmapFactory.decodeResource(resources, it.third) }
+        fun nome(id: String) = AnuncioQr.APPS.firstOrNull { it.first == id }?.second ?: "SoundMusic"
+        lateinit var mostra: () -> Unit
+        fun pintaIcones() {
+            icones.removeAllViews()
+            (AnuncioQr.APPS.map { it.first to it.third } + ("" to 0)).forEach { (id, res) ->
+                val cx = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(d(4), d(6), d(4), d(6))
+                    background = redondo(if (id == icone) CARD2 else Color.TRANSPARENT, 14, if (id == icone) 2 else 0, ACC)
+                }
+                if (res != 0) cx.addView(ImageView(this).apply { setImageResource(res) }, LinearLayout.LayoutParams(d(46), d(46)))
+                else cx.addView(txt("∅", 22f, SOFT, true).apply { gravity = Gravity.CENTER; background = redondo(CARD, 12, 1, Color.parseColor("#2E2E2A")) }, LinearLayout.LayoutParams(d(46), d(46)))
+                cx.addView(txt(if (id.isEmpty()) "Sem ícone" else nome(id).removePrefix("Music "), 10f, if (id == icone) ACC else SOFT, true).apply { gravity = Gravity.CENTER; setPadding(0, d(4), 0, 0); maxLines = 1 })
+                toque(cx) { icone = id; pintaIcones(); mostra() }
+                icones.addView(cx, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+        }
         conteudo.addView(prev, lp(-1, -2, 10))
-        fun mostra() { val l = link.text.toString().trim(); if (l.length > 4) prev.setImageBitmap(AnuncioQr.cria(l, texto.text.toString().trim())) else prev.setImageDrawable(null) }
+        mostra = { val l = link.text.toString().trim(); if (l.length > 4) prev.setImageBitmap(AnuncioQr.cria(l, texto.text.toString().trim(), bmp(icone), nome(icone))) else prev.setImageDrawable(null) }
+        pintaIcones()
         val vigia = object : android.text.TextWatcher {
             override fun beforeTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -660,8 +683,8 @@ class MainActivity : Activity() {
         conteudo.addView(botao(if (atual == null) "Publicar nas TVs" else "Atualizar o anúncio") {
             val l = link.text.toString().trim(); val t = texto.text.toString().trim().ifBlank { "Baixe o SoundMusic" }
             if (!l.startsWith("http://") && !l.startsWith("https://")) { aviso("Cole um link que comece com https://"); return@botao }
-            val jpeg = java.io.ByteArrayOutputStream().also { AnuncioQr.cria(l, t).compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
-            mudaAnuncio { Fb.salvaDivulga(l, t, jpeg, atual?.anuncio) }
+            val jpeg = java.io.ByteArrayOutputStream().also { AnuncioQr.cria(l, t, bmp(icone), nome(icone)).compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+            mudaAnuncio { Fb.salvaDivulga(l, t, jpeg, atual?.anuncio, icone) }
         }, lp(-1, -2, 8))
         if (atual != null && atual.anuncio.isNotBlank()) conteudo.addView(pequeno("Tirar das TVs", Color.parseColor("#FB7185")) { mudaAnuncio { Fb.tiraDivulga(atual.anuncio) } }, lp(-2, -2, 18))
         else conteudo.addView(View(this), lp(1, d(10)))

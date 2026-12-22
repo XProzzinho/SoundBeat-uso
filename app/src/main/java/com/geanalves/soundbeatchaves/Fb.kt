@@ -360,14 +360,14 @@ object Fb {
     }
     // ---------------------------------------------------------------- anúncio com o link do app (QR Code)
     /** o link que o QR Code abre, o texto e qual anúncio do canto é o dele (config/divulga) */
-    class Divulga(val link: String, val texto: String, val anuncio: String)
+    class Divulga(val link: String, val texto: String, val anuncio: String, val icone: String = "")
     fun divulga(): Divulga? {
         val (cod, doc) = req("GET", "$BASE/config/divulga", null, token() ?: return null)
         if (cod != 200) return null
-        return Divulga(str(doc, "link"), str(doc, "texto"), str(doc, "anuncio"))
+        return Divulga(str(doc, "link"), str(doc, "texto"), str(doc, "anuncio"), str(doc, "icone"))
     }
     /** publica (ou troca) o anúncio do canto com o QR Code do link: o antigo sai de todo lugar */
-    fun salvaDivulga(link: String, texto: String, jpeg: ByteArray, velho: String?): String? {
+    fun salvaDivulga(link: String, texto: String, jpeg: ByteArray, velho: String?, icone: String = ""): String? {
         val novo = "qr" + java.util.UUID.randomUUID().toString().replace("-", "")
         val w = JSONArray()
         w.put(JSONObject().put("update", JSONObject().put("name", "$DOCS/anuncios/$novo").put("fields", JSONObject()
@@ -379,7 +379,7 @@ object Fb {
             w.put(JSONObject().put("delete", "$DOCS/anuncios/$velho"))
         }
         w.put(JSONObject().put("update", JSONObject().put("name", "$DOCS/config/divulga").put("fields", JSONObject()
-            .put("link", s(link)).put("texto", s(texto)).put("anuncio", s(novo)))))
+            .put("link", s(link)).put("texto", s(texto)).put("anuncio", s(novo)).put("icone", s(icone)))))
         return commit(w).second
     }
     /** tira o anúncio do link de todas as TVs */
