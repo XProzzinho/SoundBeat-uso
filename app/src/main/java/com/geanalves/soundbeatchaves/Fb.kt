@@ -111,6 +111,9 @@ object Fb {
     }
 
     // ================================================================ dados
+    /** contas criadas a partir de 22/12/2026 ganham 7 dias de teste no SoundMusic */
+    const val CORTE_TESTE = 1797908400000L
+    const val DIAS_TESTE = 7L
     class Conta(val uid: String, val email: String, val ativa: Boolean, val dias: Long,
                 val vence: Long /* 0 = vitalício */, val criadaEm: Long,
                 val visto: Long /* 0 = nunca */, val minutosUso: Long, val versao: String, val aparelho: String,
@@ -202,8 +205,11 @@ object Fb {
         if (docs == null) return null to erro
         return docs.map {
             val dias = num(it, "dias") ?: 0
+            // o mesmo cálculo do SoundMusic: conta criada a partir de 22/12/2026 sem prazo = 7 dias de teste
+            val criada = data(it, "criadaEm") ?: 0
             val vence = data(it, "venceEm")
-                ?: if (dias > 0) ((data(it, "inicio") ?: data(it, "criadaEm"))?.let { ini -> ini + dias * DIA } ?: 0) else 0
+                ?: if (dias > 0) ((data(it, "inicio") ?: data(it, "criadaEm"))?.let { ini -> ini + dias * DIA } ?: 0)
+                else if (bool(it, "vitalicio") != true && criada >= CORTE_TESTE) criada + DIAS_TESTE * DIA else 0
             Conta(id(it), str(it, "email"), bool(it, "ativa") != false, dias, vence, data(it, "criadaEm") ?: 0,
                 data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"))
         }.sortedWith(compareByDescending<Conta> { online(it) }.thenByDescending { it.visto }.thenByDescending { it.criadaEm }) to null
@@ -383,15 +389,15 @@ object Fb {
     /** soma o prazo ao acesso (a partir de hoje se já venceu). dias = 0 deixa vitalício */
     fun renovar(c: Conta, dias: Long): String? {
         val escrita = if (dias <= 0) JSONObject()
-            // dias = 0 e sem venceEm (fica fora dos campos, então é apagado) = vitalício
-            .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("dias", n(0))))
-            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("dias").put("venceEm")))
+            // dias = 0, sem venceEm (fica fora dos campos, então é apagado) e marcada vitalícia (senão conta nova cai no teste de 7 dias)
+            .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("dias", n(0)).put("vitalicio", JSONObject().put("booleanValue", true))))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("dias").put("venceEm").put("vitalicio")))
         else {
             val base = maxOf(agora(), c.vence)
             JSONObject()
                 .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}")
                     .put("fields", JSONObject().put("venceEm", JSONObject().put("timestampValue", iso(base + dias * DIA)))))
-                .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("venceEm")))
+                .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("venceEm").put("vitalicio")))
         }
         escrita.put("currentDocument", JSONObject().put("exists", true))
         return commit(JSONArray().put(escrita)).second
