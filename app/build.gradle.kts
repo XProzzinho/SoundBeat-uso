@@ -53,3 +53,8 @@ android {
         abortOnError = false
     }
 }
+
+dependencies {
+    // QR Code do anúncio com o link do app
+    implementation("com.google.zxing:core:3.5.3")
+}

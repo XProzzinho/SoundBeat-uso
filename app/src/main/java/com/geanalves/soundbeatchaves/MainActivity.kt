@@ -507,6 +507,7 @@ class MainActivity : Activity() {
 
     // ================================================================ anúncios (pela internet, em todos os BeatPlay)
     private var gerais: Fb.Anuncios? = null
+    private var divulga: Fb.Divulga? = null
     private var clientes: List<Fb.Cliente> = emptyList()
     private var cliente: String? = null          // cliente aberto
     private var buscaCliente = ""
@@ -517,6 +518,7 @@ class MainActivity : Activity() {
         conteudo.removeAllViews()
         conteudo.addView(txt("Carregando…", 14f, SOFT).apply { gravity = Gravity.CENTER; setPadding(0, d(30), 0, 0) }, lp(-1, -2))
         trabalha({
+            divulga = try { Fb.divulga() } catch (_: Exception) { null }
             var r = Fb.anunciosEClientes()
             // os dois "Anuncie aqui" que já vêm prontos entram nos gerais uma vez só (se apagar, não voltam)
             if (r.first?.prontos == false) {
@@ -625,7 +627,7 @@ class MainActivity : Activity() {
     }
     /** a lista de anúncios dos gerais (alvo = null) ou de um cliente, com o botão de pôr */
     private fun listaAnuncios(c: Fb.Cliente?, g: Fb.Anuncios, canto: Boolean, botaoPor: String) {
-        val ids = if (c == null) g.divididos(canto) else c.proprios(canto, g)
+        val ids = (if (c == null) g.divididos(canto) else c.proprios(canto, g)).filter { it != divulga?.anuncio }   // o do QR Code fica na seção dele
         val parados = if (c == null) g.parados else c.anuncios.parados
         for (a in ids) {
             val parado = a in parados
@@ -637,11 +639,40 @@ class MainActivity : Activity() {
     }
     private fun paragrafo(s: String) = conteudo.addView(txt(s, 14f, SOFT).apply { setPadding(d(4), d(2), d(4), d(14)) }, lp(-1, -2))
 
+    /** anúncio do canto com o QR Code do link do app: cola o link, publica, e vai pra todas as TVs */
+    private fun secaoDivulga() {
+        val atual = divulga
+        conteudo.addView(titulo("LINK DO APP (QR CODE)"))
+        paragrafo("Cole o link de baixar o app. O painel monta o anúncio com o QR Code e ele passa no canto do vídeo em todas as TVs. Mudou o link? Cole o novo e publique de novo.")
+        val prev = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true }
+        val link = campo("https://… (link do download)", android.text.InputType.TYPE_TEXT_VARIATION_URI or android.text.InputType.TYPE_CLASS_TEXT, atual?.link.orEmpty())
+        val texto = campo("Texto (ex.: Baixe o SoundMusic)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, atual?.texto?.ifBlank { null } ?: "Baixe o SoundMusic")
+        conteudo.addView(link, lp(-1, -2, 8)); conteudo.addView(texto, lp(-1, -2, 10))
+        conteudo.addView(prev, lp(-1, -2, 10))
+        fun mostra() { val l = link.text.toString().trim(); if (l.length > 4) prev.setImageBitmap(AnuncioQr.cria(l, texto.text.toString().trim())) else prev.setImageDrawable(null) }
+        val vigia = object : android.text.TextWatcher {
+            override fun beforeTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(x: android.text.Editable?) { mostra() }
+        }
+        link.addTextChangedListener(vigia); texto.addTextChangedListener(vigia); mostra()
+        if (atual != null && atual.anuncio.isNotBlank()) conteudo.addView(txt("✓  Passando nas TVs: ${atual.link}", 13f, ACC, true).apply { setPadding(d(4), 0, d(4), d(10)) }, lp(-1, -2))
+        conteudo.addView(botao(if (atual == null) "Publicar nas TVs" else "Atualizar o anúncio") {
+            val l = link.text.toString().trim(); val t = texto.text.toString().trim().ifBlank { "Baixe o SoundMusic" }
+            if (!l.startsWith("http://") && !l.startsWith("https://")) { aviso("Cole um link que comece com https://"); return@botao }
+            val jpeg = java.io.ByteArrayOutputStream().also { AnuncioQr.cria(l, t).compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
+            mudaAnuncio { Fb.salvaDivulga(l, t, jpeg, atual?.anuncio) }
+        }, lp(-1, -2, 8))
+        if (atual != null && atual.anuncio.isNotBlank()) conteudo.addView(pequeno("Tirar das TVs", Color.parseColor("#FB7185")) { mudaAnuncio { Fb.tiraDivulga(atual.anuncio) } }, lp(-2, -2, 18))
+        else conteudo.addView(View(this), lp(1, d(10)))
+    }
+
     private fun abaAnuncios() {
         val g = gerais ?: return
         val aberto = cliente?.let { id -> clientes.firstOrNull { it.id == id } }
         if (aberto != null) { telaCliente(aberto, g); return }
         cliente = null
+        secaoDivulga()
         conteudo.addView(titulo("TELA CHEIA"))
         paragrafo("Por uns 8 segundos, a cada troca de música. Um anúncio novo passa em todos os clientes; toque em \"Onde passa\" pra escolher.")
         listaAnuncios(null, g, false, "+ Pôr na tela cheia")

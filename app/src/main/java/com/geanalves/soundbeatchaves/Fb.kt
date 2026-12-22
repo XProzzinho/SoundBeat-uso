@@ -358,6 +358,39 @@ object Fb {
         w.put(JSONObject().put("delete", "$DOCS/anuncios/$a"))
         return commit(w).second.also { if (it == null) java.io.File(pastaFotos(), "$a.jpg").delete() }
     }
+    // ---------------------------------------------------------------- anúncio com o link do app (QR Code)
+    /** o link que o QR Code abre, o texto e qual anúncio do canto é o dele (config/divulga) */
+    class Divulga(val link: String, val texto: String, val anuncio: String)
+    fun divulga(): Divulga? {
+        val (cod, doc) = req("GET", "$BASE/config/divulga", null, token() ?: return null)
+        if (cod != 200) return null
+        return Divulga(str(doc, "link"), str(doc, "texto"), str(doc, "anuncio"))
+    }
+    /** publica (ou troca) o anúncio do canto com o QR Code do link: o antigo sai de todo lugar */
+    fun salvaDivulga(link: String, texto: String, jpeg: ByteArray, velho: String?): String? {
+        val novo = "qr" + java.util.UUID.randomUUID().toString().replace("-", "")
+        val w = JSONArray()
+        w.put(JSONObject().put("update", JSONObject().put("name", "$DOCS/anuncios/$novo").put("fields", JSONObject()
+            .put("img", JSONObject().put("bytesValue", android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)))))
+            .put("updateTransforms", JSONArray().put(hora("criadoEm"))))
+        w.put(muda(nomeAlvo(null), array("cantos", "appendMissingElements", listOf(novo))))
+        if (!velho.isNullOrBlank()) {
+            w.put(muda(nomeAlvo(null), array("cantos", "removeAllFromArray", listOf(velho)), array("algunsCantos", "removeAllFromArray", listOf(velho)), array("parados", "removeAllFromArray", listOf(velho))))
+            w.put(JSONObject().put("delete", "$DOCS/anuncios/$velho"))
+        }
+        w.put(JSONObject().put("update", JSONObject().put("name", "$DOCS/config/divulga").put("fields", JSONObject()
+            .put("link", s(link)).put("texto", s(texto)).put("anuncio", s(novo)))))
+        return commit(w).second
+    }
+    /** tira o anúncio do link de todas as TVs */
+    fun tiraDivulga(velho: String): String? {
+        val w = JSONArray()
+        w.put(muda(nomeAlvo(null), array("cantos", "removeAllFromArray", listOf(velho)), array("algunsCantos", "removeAllFromArray", listOf(velho)), array("parados", "removeAllFromArray", listOf(velho))))
+        w.put(JSONObject().put("delete", "$DOCS/anuncios/$velho"))
+        w.put(JSONObject().put("delete", "$DOCS/config/divulga"))
+        return commit(w).second
+    }
+
     fun nomeiaCliente(c: Cliente, nome: String): String? = commit(JSONArray().put(JSONObject()
         .put("update", JSONObject().put("name", "$DOCS/clientes/${c.id}").put("fields", JSONObject().put("nome", s(nome))))
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("nome")))
