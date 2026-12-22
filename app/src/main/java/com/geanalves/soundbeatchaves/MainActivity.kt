@@ -677,15 +677,15 @@ class MainActivity : Activity() {
         conteudo.addView(titulo("ESTILO DA FESTA NA TV"))
         fun recado(s: String, cor: Int = SOFT) = conteudo.addView(txt(s, 14f, cor).apply { setPadding(d(4), d(4), d(4), d(14)) }, lp(-1, -2))
         fun baixar(s: String) = conteudo.addView(botao(s) {
-            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/XProzzinho/Trasmiplay/releases/latest/download/Transmiplay.apk"))) }
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/XProzzinho/SoundBeat/releases/latest/download/SoundBeat.apk"))) }
             catch (_: Exception) { aviso("Nenhum navegador encontrado") }
         }, lp(-1, -2))
         when (beatplay.situacao) {
-            BeatPlay.Situacao.LIGANDO -> recado("Falando com o Music Player…")
-            BeatPlay.Situacao.SEM_APP -> { recado("O Music Player não está instalado neste celular. O estilo é trocado por ele.", AMARELO); baixar("Baixar o Music Player") }
-            BeatPlay.Situacao.ANTIGO -> { recado("O Music Player deste celular é antigo. Atualize pra trocar o estilo por aqui.", AMARELO); baixar("Atualizar o Music Player") }
+            BeatPlay.Situacao.LIGANDO -> recado("Falando com o SoundMusic…")
+            BeatPlay.Situacao.SEM_APP -> { recado("O SoundMusic não está instalado neste celular. O estilo é trocado por ele.", AMARELO); baixar("Baixar o SoundMusic") }
+            BeatPlay.Situacao.ANTIGO -> { recado("O SoundMusic deste celular é antigo. Atualize pra trocar o estilo por aqui.", AMARELO); baixar("Atualizar o SoundMusic") }
             BeatPlay.Situacao.PRONTO -> {
-                recado("Toque num estilo. As TVs ligadas no Music Player deste celular trocam na hora.")
+                recado("Toque num estilo. As TVs ligadas no SoundMusic deste celular trocam na hora.")
                 for (e in beatplay.estilos) {
                     val marcado = e.chave == beatplay.atual
                     val card = LinearLayout(this).apply {
@@ -698,7 +698,7 @@ class MainActivity : Activity() {
                     if (e.descricao.isNotBlank()) col.addView(txt(e.descricao, 12f, SOFT))
                     card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
                     if (marcado) card.addView(txt("Na TV", 12f, ACC, true).apply { setPadding(d(10), 0, 0, 0) })
-                    toque(card) { if (!marcado && !beatplay.escolhe(e.chave)) aviso("O Music Player não respondeu. Tenta de novo.") }
+                    toque(card) { if (!marcado && !beatplay.escolhe(e.chave)) aviso("O SoundMusic não respondeu. Tenta de novo.") }
                     conteudo.addView(card, lp(-1, -2, 8))
                 }
             }
@@ -925,12 +925,12 @@ class MainActivity : Activity() {
             conteudo.addView(titulo("SÓ NESTE CELULAR"))
             paragrafo("Você pôs antes dos anúncios irem pela internet. Passam só nas suas TVs. Pra mandar pros clientes, ponha a imagem em Tela cheia.")
             for (a in antigos) cartaoAnuncio(ImageView(this).apply { a.foto?.let { setImageBitmap(it) }; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }, a.ativo,
-                "Ele sai do Music Player deste celular.", { if (!beatplay.ligaAnuncio(a.id, !a.ativo)) semBeatPlay() }, { if (!beatplay.tiraAnuncio(a.id)) semBeatPlay() })
+                "Ele sai do SoundMusic deste celular.", { if (!beatplay.ligaAnuncio(a.id, !a.ativo)) semBeatPlay() }, { if (!beatplay.tiraAnuncio(a.id)) semBeatPlay() })
         }
 
         conteudo.addView(titulo("CLIENTES (${clientes.size})"))
-        paragrafo(if (clientes.isEmpty()) "Quem tiver o Music Player novo aparece aqui sozinho quando abrir o app."
-            else "Toque num cliente pra dar o nome, escolher o que passa nele e pôr anúncios só dele. O código é o mesmo que aparece no Music Player dele, em Configurações.")
+        paragrafo(if (clientes.isEmpty()) "Quem tiver o SoundMusic novo aparece aqui sozinho quando abrir o app."
+            else "Toque num cliente pra dar o nome, escolher o que passa nele e pôr anúncios só dele. O código é o mesmo que aparece no SoundMusic dele, em Configurações.")
         if (clientes.isEmpty()) return
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun mostra() {
@@ -971,11 +971,11 @@ class MainActivity : Activity() {
         info.addView(infoLinha("Última vez", vistoCliente(c), if (c.online) VERDE else INK))
         info.addView(infoLinha("Aparelho", c.aparelho.ifBlank { "—" }))
         info.addView(infoLinha("TVs ligadas", c.tvs.toString()))
-        info.addView(infoLinha("Music Player", if (c.versao.isBlank()) "—" else "v${c.versao}"))
+        info.addView(infoLinha("SoundMusic", if (c.versao.isBlank()) "—" else "v${c.versao}"))
         if (c.criado > 0) info.addView(infoLinha("Cliente desde", Fb.data(c.criado)))
         conteudo.addView(info, lp(-1, -2, 10))
         conteudo.addView(pequeno(if (c.nome.isBlank()) "✎  Dar um nome" else "✎  Mudar o nome") { pedeNomeCliente(c) }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = d(14) })
-        if (c.antigo) conteudo.addView(txt("Esse cliente precisa atualizar o Music Player (v88 ou mais nova) pra tudo que você escolher aqui valer na TV dele.", 13f, AMARELO)
+        if (c.antigo) conteudo.addView(txt("Esse cliente precisa atualizar o SoundMusic pra tudo que você escolher aqui valer na TV dele.", 13f, AMARELO)
             .apply { setPadding(d(4), 0, d(4), d(12)) }, lp(-1, -2))
         conteudo.addView(titulo("TELA CHEIA"))
         paragrafo("Na troca de música, por uns 8 segundos. Os ligados revezam.")
@@ -988,7 +988,7 @@ class MainActivity : Activity() {
         listaAnuncios(c, g, true, "+ Pôr um só dele no canto")
         conteudo.addView(pequeno("Tirar da lista", ERRO) {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Tirar ${c.nome.ifBlank { c.codigo }} da lista?")
-                .setMessage("Apaga o nome e os anúncios que são só dele. Se ele ainda usa o Music Player, volta a aparecer sem nome e continua com os gerais.")
+                .setMessage("Apaga o nome e os anúncios que são só dele. Se ele ainda usa o SoundMusic, volta a aparecer sem nome e continua com os gerais.")
                 .setPositiveButton("Tirar") { _, _ -> cliente = null; mudaAnuncio { Fb.tiraCliente(c, g) } }.setNegativeButton("Cancelar", null).show()
         }, LinearLayout.LayoutParams(-2, -2))
     }
@@ -999,7 +999,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Salvar") { _, _ -> val n = et.text.toString().trim().take(60); mudaAnuncio { Fb.nomeiaCliente(c, n) } }
             .setNegativeButton("Cancelar", null).show()
     }
-    private fun semBeatPlay() = aviso("O Music Player não respondeu. Tenta de novo.")
+    private fun semBeatPlay() = aviso("O SoundMusic não respondeu. Tenta de novo.")
 
     private val PEDE_IMAGEM = 7
     private fun notas() = getSharedPreferences("sb_anuncios", MODE_PRIVATE)

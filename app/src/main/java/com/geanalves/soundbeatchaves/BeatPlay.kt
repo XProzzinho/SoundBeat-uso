@@ -73,9 +73,11 @@ class BeatPlay(private val ctx: Context, private val mudou: () -> Unit) {
         if (ligado) return
         situacao = Situacao.LIGANDO
         ligado = true
-        val achou = try {
-            ctx.bindService(Intent().setComponent(ComponentName(PACOTE, "$PACOTE.RemoteService")), conexao, Context.BIND_AUTO_CREATE)
+        // agora o Music Player mora dentro do SoundMusic; o BeatPlay antigo fica de reserva
+        fun tenta(pkg: String) = try {
+            ctx.bindService(Intent().setComponent(ComponentName(pkg, "com.geanalves.transmiplay.RemoteService")), conexao, Context.BIND_AUTO_CREATE)
         } catch (_: Exception) { false }
+        val achou = tenta(SOUNDMUSIC) || tenta(PACOTE)
         if (!achou) { desliga(); situacao = Situacao.SEM_APP }
     }
 
@@ -128,6 +130,7 @@ class BeatPlay(private val ctx: Context, private val mudou: () -> Unit) {
 
     companion object {
         const val PACOTE = "com.geanalves.transmiplay"
+        const val SOUNDMUSIC = "com.geanalves.soundbeat"
         private const val ESTILO = 4
         private const val ESTILOS = 11
         private const val ANUNCIO = 5

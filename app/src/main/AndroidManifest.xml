@@ -9,6 +9,7 @@
 
     <!-- pra achar o BeatPlay neste celular e trocar o estilo da festa na TV -->
     <queries>
+        <package android:name="com.geanalves.soundbeat" />
         <package android:name="com.geanalves.transmiplay" />
     </queries>
 
