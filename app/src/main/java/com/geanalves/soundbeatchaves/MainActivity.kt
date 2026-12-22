@@ -257,7 +257,8 @@ class MainActivity : Activity() {
     }
 
     private fun textoPrazo(c: Fb.Conta) = when {
-        c.vence <= 0 -> "Acesso vitalício"
+        c.normal -> "Plano normal (sem Premium)"
+        c.vence <= 0 -> "⭐ Premium · vitalício"
         Fb.vencida(c) -> "Venceu em ${Fb.data(c.vence)}"
         else -> { val n = Fb.diasQueFaltam(c); (if (n == 1L) "Falta 1 dia" else "Faltam $n dias") + " · vence em ${Fb.data(c.vence)}" }
     }
@@ -350,7 +351,7 @@ class MainActivity : Activity() {
         card.addView(txt(if (on) "Online agora" else Fb.vistoTexto(c), 13f, if (on) VERDE else SOFT, on).apply { setPadding(d(20), d(4), 0, 0) }, lp(-1, -2))
         card.addView(txt("Usou ${Fb.tempo(c.minutosUso)} no total" + if (c.criadaEm > 0) " · desde ${Fb.data(c.criadaEm)}" else "", 13f, ACC)
             .apply { setPadding(d(20), d(2), 0, 0) }, lp(-1, -2))
-        val extra = listOf(c.aparelho, if (c.versao.isNotBlank()) "v${c.versao}" else "", if (c.vence > 0) textoPrazo(c) else "").filter { it.isNotBlank() }
+        val extra = listOf(c.aparelho, if (c.versao.isNotBlank()) "v${c.versao}" else "", if (c.vence > 0 || c.normal) textoPrazo(c) else "").filter { it.isNotBlank() }
         if (extra.isNotEmpty()) card.addView(txt(extra.joinToString(" · "), 12f, SOFT).apply { setPadding(d(20), d(2), 0, 0) }, lp(-1, -2))
         if (c.nota.isNotBlank()) card.addView(txt("✎ ${c.nota}", 12f, AMARELO).apply { setPadding(d(20), d(4), 0, 0) }, lp(-1, -2))
         toque(card) { detalhe = c.uid; principal() }
@@ -402,7 +403,7 @@ class MainActivity : Activity() {
         }
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(6), d(16), d(6)) }
         info.addView(infoLinha("Situação", st, cor))
-        info.addView(infoLinha("Acesso", textoPrazo(c)).also { val v = (it as LinearLayout).getChildAt(1) as TextView; if (c.vence <= 0) dourado(v, 11) else if (!Fb.vencida(c)) v.setTextColor(Color.parseColor("#C9CDD3")) })
+        info.addView(infoLinha("Acesso", textoPrazo(c)).also { val v = (it as LinearLayout).getChildAt(1) as TextView; if (c.vence <= 0 && !c.normal) dourado(v, 11) else if (!Fb.vencida(c)) v.setTextColor(Color.parseColor("#C9CDD3")) })
         info.addView(infoLinha("Conta desde", if (c.criadaEm > 0) Fb.dataHora(c.criadaEm) else "—"))
         info.addView(infoLinha("Última vez online", if (c.visto > 0) Fb.dataHora(c.visto) else "Nunca"))
         info.addView(infoLinha("Aparelho", c.aparelho.ifBlank { "—" }))
@@ -416,7 +417,7 @@ class MainActivity : Activity() {
             background = redondo(CARD, 12); setPadding(d(16), d(14), d(16), d(14)); toque(this, f)
         }, lp(-1, -2, 8))
         acao("✎  ${if (c.nota.isBlank()) "Escrever anotação" else "Mudar anotação"}") { pedeNota(c) }
-        acao("⏱  Pôr prazo ou deixar vitalício") { opcoesPrazo(c) }
+        acao("⏱  Pôr prazo ou deixar Premium") { opcoesPrazo(c) }
         acao("⧉  Copiar e-mail") { copia(c.email) }
         acao("✉  Mandar e-mail") {
             try { startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + c.email)).putExtra(Intent.EXTRA_SUBJECT, "SoundMusic")) }
@@ -448,7 +449,7 @@ class MainActivity : Activity() {
 
     private fun opcoesPrazo(c: Fb.Conta) {
         val base = if (c.vence > 0 && !Fb.vencida(c)) "a partir de ${Fb.data(c.vence)}" else "a partir de hoje"
-        val itens = PRAZOS.map { "Mais ${it.second} ($base)" } + (if (c.vence > 0) listOf("Deixar vitalício") else emptyList())
+        val itens = PRAZOS.map { "Mais ${it.second} ($base)" } + (if (c.vence > 0 || c.normal) listOf("Deixar Premium (vitalício)") else emptyList())
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Prazo de ${c.email}")
             .setItems(itens.toTypedArray()) { _, i -> if (i < PRAZOS.size) confirmaRenovar(c, PRAZOS[i].first) else confirmaRenovar(c, 0) }.show()
     }
@@ -1015,7 +1016,7 @@ class MainActivity : Activity() {
         val acoes = mutableListOf<Pair<String, () -> Unit>>()
         val base = if (c.vence > 0 && !Fb.vencida(c)) "a partir de ${Fb.data(c.vence)}" else "a partir de hoje"
         for ((dias, nome) in PRAZOS) acoes += "Pôr prazo: $nome ($base)" to { confirmaRenovar(c, dias) }
-        if (c.vence > 0) acoes += "Deixar vitalício" to { confirmaRenovar(c, 0) }
+        if (c.vence > 0 || c.normal) acoes += "Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(if (c.ativa) "Desativar ${c.email}?" else "Reativar ${c.email}?")

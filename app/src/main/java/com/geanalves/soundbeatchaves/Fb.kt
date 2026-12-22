@@ -117,7 +117,7 @@ object Fb {
     class Conta(val uid: String, val email: String, val ativa: Boolean, val dias: Long,
                 val vence: Long /* 0 = vitalício */, val criadaEm: Long,
                 val visto: Long /* 0 = nunca */, val minutosUso: Long, val versao: String, val aparelho: String,
-                val nota: String /* anotação do dono */)
+                val nota: String /* anotação do dono */, val normal: Boolean = false /* plano normal (sem Premium) */)
 
     enum class Atividade { ATIVA, POUCO, PARADA }
 
@@ -209,9 +209,11 @@ object Fb {
             val criada = data(it, "criadaEm") ?: 0
             val vence = data(it, "venceEm")
                 ?: if (dias > 0) ((data(it, "inicio") ?: data(it, "criadaEm"))?.let { ini -> ini + dias * DIA } ?: 0)
-                else if (bool(it, "vitalicio") != true && criada >= CORTE_TESTE) criada + DIAS_TESTE * DIA else 0
+                else 0
+            // plano normal: conta nova, sem vitalício e sem prazo (usa sem tempo, mas sem as funções do Premium)
+            val normal = bool(it, "vitalicio") != true && data(it, "venceEm") == null && dias <= 0 && criada >= CORTE_TESTE
             Conta(id(it), str(it, "email"), bool(it, "ativa") != false, dias, vence, data(it, "criadaEm") ?: 0,
-                data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"))
+                data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"), normal)
         }.sortedWith(compareByDescending<Conta> { online(it) }.thenByDescending { it.visto }.thenByDescending { it.criadaEm }) to null
     }
 
