@@ -18,6 +18,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -341,6 +342,17 @@ class MainActivity : Activity() {
                 }.show()
         }
     }
+    /** molduras animadas que o dono pode pôr em volta da foto de alguém */
+    private val MOLDURAS = listOf("Geto")
+    private fun escolheMoldura(c: Fb.Conta) {
+        val ops = MOLDURAS.map { "🖼  $it" } + "✖  Tirar a moldura"
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Moldura da foto de ${c.email}")
+            .setItems(ops.toTypedArray()) { _, i ->
+                val nome = if (i < MOLDURAS.size) MOLDURAS[i] else ""
+                trabalha({ Fb.poeMoldura(c, nome) }) { e -> aviso(e ?: if (nome.isBlank()) "Moldura tirada" else "Moldura “$nome” colocada 🖼"); visuais.remove(c.uid); principal() }
+            }.show()
+    }
+
     private fun escolheBannerPraTirar(c: Fb.Conta) {
         trabalha({ try { Fb.liberados(c) } catch (_: Exception) { emptyList() } }) { tem ->
             if (tem.isEmpty()) { aviso("A biblioteca de banners dela está vazia"); return@trabalha }
@@ -372,12 +384,18 @@ class MainActivity : Activity() {
         val (v, quadro) = visuais[c.uid] ?: return
         if (v == null) return
         fotoDe(v)?.let { bm -> foto.removeAllViews(); foto.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bm) }, FrameLayout.LayoutParams(-1, -1)) }
+        // moldura por cima da foto (a imagem parada do fim da animação)
+        if (v.moldura == "Geto") (foto.parent as? FrameLayout)?.let { cx ->
+            cx.clipChildren = false; (cx.parent as? ViewGroup)?.clipChildren = false
+            cx.addView(ImageView(this).apply { setImageResource(R.drawable.moldura_geto) }, FrameLayout.LayoutParams(d(58), d(58), Gravity.CENTER))
+        }
         if (quadro != null) { fundo.setImageBitmap(quadro); fundo.visibility = View.VISIBLE; sombra.visibility = View.VISIBLE }
         val n = v.bannerNome.ifBlank { if (v.banner != null) "vídeo dela" else "" }
         if (n.isNotBlank() || v.liberados.isNotEmpty()) {
             chip.text = "🎬 " + (if (n.isNotBlank()) n else "sem banner") + (if (v.liberados.isNotEmpty()) "  ·  ${v.liberados.size} na biblioteca" else "")
             chip.visibility = View.VISIBLE
         }
+        if (v.moldura.isNotBlank()) { chip.text = (if (chip.visibility == View.VISIBLE) chip.text.toString() + "  ·  " else "") + "🖼 ${v.moldura}"; chip.visibility = View.VISIBLE }
     }
 
     private fun linhaConta(c: Fb.Conta): View {
@@ -567,6 +585,7 @@ class MainActivity : Activity() {
         }, lp(-1, -2, 8))
         acao("✎  ${if (c.nota.isBlank()) "Escrever anotação" else "Mudar anotação"}") { pedeNota(c) }
         acao("⏱  Pôr prazo ou deixar Premium") { opcoesPrazo(c) }
+        acao("🖼  Moldura da foto (só você coloca)") { escolheMoldura(c) }
         acao("✨  Adicionar banner à biblioteca dela") { escolheBannerPraDar(c) }
         acao("🗑  Tirar banner da biblioteca dela") { escolheBannerPraTirar(c) }
         acao("⧉  Copiar e-mail") { copia(c.email) }

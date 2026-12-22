@@ -439,7 +439,7 @@ object Fb {
     private fun campoBytes(d: JSONObject, k: String) = d.optJSONObject("fields")?.optJSONObject(k)?.optString("bytesValue").orEmpty()
 
     /** o que a pessoa colocou no SoundMusic: nome, foto (avatar do app ou foto dela) e o banner que está valendo */
-    class Visual(val nome: String, val avatar: String, val foto: ByteArray?, val banner: ByteArray?, val bannerNome: String, val bannerDoDono: Boolean, val semPermissao: Boolean, val liberados: List<String> = emptyList())
+    class Visual(val nome: String, val avatar: String, val foto: ByteArray?, val banner: ByteArray?, val bannerNome: String, val bannerDoDono: Boolean, val semPermissao: Boolean, val liberados: List<String> = emptyList(), val moldura: String = "")
     /** banners prontos liberados pra pessoa */
     fun liberados(c: Conta): List<String> {
         val (_, d) = leDoc("config/banner_${c.uid}")
@@ -459,7 +459,7 @@ object Fb {
         val nomeB = if (doDono) campoTxt(bd, "nome") else campoTxt(b, "nome")
         val la = bd.optJSONObject("fields")?.optJSONObject("liberados")?.optJSONObject("arrayValue")?.optJSONArray("values")
         val lib = if (la == null) emptyList() else List(la.length()) { la.getJSONObject(it).optString("stringValue") }
-        return Visual(campoTxt(p, "nome"), campoTxt(p, "avatar"), foto, banner, nomeB, doDono, cp == 403 || cb == 403, lib)
+        return Visual(campoTxt(p, "nome"), campoTxt(p, "avatar"), foto, banner, nomeB, doDono, cp == 403 || cb == 403, lib, campoTxt(bd, "moldura"))
     }
 
     /** banner em vídeo do perfil da pessoa (só Premium vitalício). bytes = null tira o banner */
@@ -474,6 +474,11 @@ object Fb {
             .put("appendMissingElements", JSONObject().put("values", JSONArray().put(s(nome))))))
         return commit(JSONArray().put(w)).second
     }
+
+    /** moldura animada em volta da foto da pessoa ("" tira). Só o dono coloca */
+    fun poeMoldura(c: Conta, nome: String): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/config/banner_${c.uid}").put("fields", JSONObject().put("moldura", s(nome))))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("moldura"))))).second
 
     /** põe um banner pronto na biblioteca da pessoa (não muda o banner que ela está usando) */
     fun daBanner(c: Conta, nome: String): String? = commit(JSONArray().put(JSONObject()
