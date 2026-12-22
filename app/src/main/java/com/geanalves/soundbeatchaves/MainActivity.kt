@@ -377,6 +377,8 @@ class MainActivity : Activity() {
                 return@trabalha
             }
             if (v.nome.isNotBlank()) { nomeApp.text = "“${v.nome}” no SoundMusic"; nomeApp.visibility = View.VISIBLE }
+            if (v.liberados.isNotEmpty()) { caixaBanner.visibility = View.VISIBLE
+                caixaBanner.addView(txt("✨  Banners na lista dela: " + v.liberados.joinToString(", "), 13f, AMARELO, true).apply { setPadding(d(4), 0, 0, d(8)) }) }
             val avRes = if (v.avatar.startsWith("sb")) resources.getIdentifier("av_${v.avatar}", "drawable", packageName).takeIf { it != 0 } else null
             val bmp = if (v.avatar == "foto" && v.foto != null) android.graphics.BitmapFactory.decodeByteArray(v.foto, 0, v.foto.size) else null
             if (avRes != null || bmp != null) {
@@ -1092,8 +1094,9 @@ class MainActivity : Activity() {
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
         if (!c.normal && c.vence <= 0) {
-            acoes += "✨  I Am Atomic 4K (só você coloca)" to { trabalha({ Fb.salvaBanner(c, resources.openRawResource(R.raw.banner_roxo).use { it.readBytes() }, "I Am Atomic 4K") }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬"); if (detalhe == c.uid) principal() } }
+            acoes += "✨  Dar o banner I Am Atomic 4K (vai pra lista dela)" to { trabalha({ Fb.salvaBanner(c, resources.openRawResource(R.raw.banner_roxo).use { it.readBytes() }, "I Am Atomic 4K") }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬"); if (detalhe == c.uid) principal() } }
             acoes += "🎬  Banner do perfil (escolher vídeo)" to { contaBanner = c; try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"), 91) } catch (_: Exception) { aviso("Não achei os arquivos") } }
+            acoes += "🗑  Tirar o I Am Atomic 4K da lista dela" to { trabalha({ Fb.tiraDaLista(c, "I Am Atomic 4K") }) { e -> aviso(e ?: "Tirado da lista"); if (detalhe == c.uid) principal() } }
             acoes += "✖  Tirar o banner do perfil" to { trabalha({ Fb.salvaBanner(c, null) }) { e -> aviso(e ?: "Banner tirado"); if (detalhe == c.uid) principal() } }
         }
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {

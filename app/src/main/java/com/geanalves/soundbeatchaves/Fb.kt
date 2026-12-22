@@ -439,7 +439,13 @@ object Fb {
     private fun campoBytes(d: JSONObject, k: String) = d.optJSONObject("fields")?.optJSONObject(k)?.optString("bytesValue").orEmpty()
 
     /** o que a pessoa colocou no SoundMusic: nome, foto (avatar do app ou foto dela) e o banner que está valendo */
-    class Visual(val nome: String, val avatar: String, val foto: ByteArray?, val banner: ByteArray?, val bannerNome: String, val bannerDoDono: Boolean, val semPermissao: Boolean)
+    class Visual(val nome: String, val avatar: String, val foto: ByteArray?, val banner: ByteArray?, val bannerNome: String, val bannerDoDono: Boolean, val semPermissao: Boolean, val liberados: List<String> = emptyList())
+    /** banners prontos liberados pra pessoa */
+    fun liberados(c: Conta): List<String> {
+        val (_, d) = leDoc("config/banner_${c.uid}")
+        val a = d.optJSONObject("fields")?.optJSONObject("liberados")?.optJSONObject("arrayValue")?.optJSONArray("values") ?: return emptyList()
+        return List(a.length()) { a.getJSONObject(it).optString("stringValue") }.filter { it.isNotBlank() }
+    }
     fun visual(c: Conta): Visual {
         val (cp, p) = leDoc("contas/${c.uid}/dados/perfil")
         val (cb, b) = leDoc("contas/${c.uid}/dados/banner")
@@ -451,15 +457,31 @@ object Fb {
         val v = if (doDono) campoBytes(bd, "video") else campoBytes(b, "video")
         val banner = v.takeIf { it.isNotBlank() }?.let { try { android.util.Base64.decode(it, android.util.Base64.DEFAULT) } catch (_: Exception) { null } }
         val nomeB = if (doDono) campoTxt(bd, "nome") else campoTxt(b, "nome")
-        return Visual(campoTxt(p, "nome"), campoTxt(p, "avatar"), foto, banner, nomeB, doDono, cp == 403 || cb == 403)
+        val la = bd.optJSONObject("fields")?.optJSONObject("liberados")?.optJSONObject("arrayValue")?.optJSONArray("values")
+        val lib = if (la == null) emptyList() else List(la.length()) { la.getJSONObject(it).optString("stringValue") }
+        return Visual(campoTxt(p, "nome"), campoTxt(p, "avatar"), foto, banner, nomeB, doDono, cp == 403 || cb == 403, lib)
     }
 
     /** banner em vídeo do perfil da pessoa (só Premium vitalício). bytes = null tira o banner */
     fun salvaBanner(c: Conta, bytes: ByteArray?, nome: String = ""): String? {
         if (bytes != null && bytes.size > 900_000) return "Vídeo muito grande (máximo 900 KB, uns 3 a 5 segundos)"
         val b64 = if (bytes == null) "" else android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-        return commit(JSONArray().put(JSONObject().put("update", JSONObject().put("name", "$DOCS/config/banner_${c.uid}")
-            .put("fields", JSONObject().put("video", JSONObject().put("bytesValue", b64)).put("nome", s(nome)).put("versao", n(System.currentTimeMillis())))))).second
+        // grava o vídeo valendo agora; um banner pronto (com nome) também entra na lista de banners da pessoa
+        val w = JSONObject().put("update", JSONObject().put("name", "$DOCS/config/banner_${c.uid}")
+            .put("fields", JSONObject().put("video", JSONObject().put("bytesValue", b64)).put("nome", s(nome)).put("versao", n(System.currentTimeMillis()))))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("video").put("nome").put("versao")))
+        if (nome.isNotBlank()) w.put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "liberados")
+            .put("appendMissingElements", JSONObject().put("values", JSONArray().put(s(nome))))))
+        return commit(JSONArray().put(w)).second
+    }
+
+    /** tira um banner pronto da lista da pessoa (se estiver valendo, sai do perfil dela) */
+    fun tiraDaLista(c: Conta, nome: String): String? {
+        val w = JSONObject().put("update", JSONObject().put("name", "$DOCS/config/banner_${c.uid}").put("fields", JSONObject()))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray()))
+            .put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "liberados")
+                .put("removeAllFromArray", JSONObject().put("values", JSONArray().put(s(nome))))))
+        return commit(JSONArray().put(w)).second
     }
 
     /** tira o Premium: a pessoa continua usando no plano normal (sem prazo) */
