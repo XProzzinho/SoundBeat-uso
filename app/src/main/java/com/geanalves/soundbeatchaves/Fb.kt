@@ -211,7 +211,13 @@ object Fb {
                 ?: if (dias > 0) ((data(it, "inicio") ?: data(it, "criadaEm"))?.let { ini -> ini + dias * DIA } ?: 0)
                 else 0
             // plano normal: conta nova, sem vitalício e sem prazo (usa sem tempo, mas sem as funções do Premium)
-            val normal = bool(it, "vitalicio") != true && data(it, "venceEm") == null && dias <= 0 && criada >= CORTE_TESTE
+            // Premium: vitalício ou com prazo ainda valendo. Tirado pelo dono (semPremium) ou prazo vencido = plano normal
+            val normal = when {
+                bool(it, "semPremium") == true -> true
+                bool(it, "vitalicio") == true -> false
+                vence > 0 -> agora() >= vence
+                else -> criada >= CORTE_TESTE
+            }
             Conta(id(it), str(it, "email"), bool(it, "ativa") != false, dias, vence, data(it, "criadaEm") ?: 0,
                 data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"), normal)
         }.sortedWith(compareByDescending<Conta> { online(it) }.thenByDescending { it.visto }.thenByDescending { it.criadaEm }) to null
@@ -426,18 +432,24 @@ object Fb {
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("ativa")))
         .put("currentDocument", JSONObject().put("exists", true)))).second
 
-    /** soma o prazo ao acesso (a partir de hoje se já venceu). dias = 0 deixa vitalício */
-    fun renovar(c: Conta, dias: Long): String? {
+    /** tira o Premium: a pessoa continua usando no plano normal (sem prazo) */
+    fun tiraPremium(c: Conta): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("dias", n(0)).put("semPremium", b(true))))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("dias").put("venceEm").put("vitalicio").put("semPremium")))
+        .put("currentDocument", JSONObject().put("exists", true)))).second
+
+    /** Premium por [dias] (somando ao que falta, ou contando de hoje com deHoje). dias = 0 deixa vitalício */
+    fun renovar(c: Conta, dias: Long, deHoje: Boolean = false): String? {
         val escrita = if (dias <= 0) JSONObject()
             // dias = 0, sem venceEm (fica fora dos campos, então é apagado) e marcada vitalícia (senão conta nova cai no teste de 7 dias)
-            .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("dias", n(0)).put("vitalicio", JSONObject().put("booleanValue", true))))
-            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("dias").put("venceEm").put("vitalicio")))
+            .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("dias", n(0)).put("vitalicio", JSONObject().put("booleanValue", true)).put("semPremium", b(false))))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("dias").put("venceEm").put("vitalicio").put("semPremium")))
         else {
-            val base = maxOf(agora(), c.vence)
+            val base = if (deHoje) agora() else maxOf(agora(), c.vence)
             JSONObject()
                 .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}")
-                    .put("fields", JSONObject().put("venceEm", JSONObject().put("timestampValue", iso(base + dias * DIA)))))
-                .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("venceEm").put("vitalicio")))
+                    .put("fields", JSONObject().put("venceEm", JSONObject().put("timestampValue", iso(base + dias * DIA))).put("semPremium", b(false))))
+                .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("venceEm").put("vitalicio").put("semPremium")))
         }
         escrita.put("currentDocument", JSONObject().put("exists", true))
         return commit(JSONArray().put(escrita)).second

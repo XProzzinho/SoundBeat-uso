@@ -257,10 +257,10 @@ class MainActivity : Activity() {
     }
 
     private fun textoPrazo(c: Fb.Conta) = when {
+        c.normal && Fb.vencida(c) -> "Plano normal · o Premium acabou em ${Fb.data(c.vence)}"
         c.normal -> "Plano normal (sem Premium)"
         c.vence <= 0 -> "⭐ Premium · vitalício"
-        Fb.vencida(c) -> "Venceu em ${Fb.data(c.vence)}"
-        else -> { val n = Fb.diasQueFaltam(c); (if (n == 1L) "Falta 1 dia" else "Faltam $n dias") + " · vence em ${Fb.data(c.vence)}" }
+        else -> { val n = Fb.diasQueFaltam(c); "⭐ Premium · " + (if (n == 1L) "falta 1 dia" else "faltam $n dias") + " · até ${Fb.data(c.vence)}" }
     }
 
     /** "vitalício" em dourado, com o símbolo do infinito pequeno na frente */
@@ -339,7 +339,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f))
         val (st, cor) = when {
             !c.ativa -> "Desativada" to ERRO
-            Fb.vencida(c) -> "Vencida" to AMARELO
+            Fb.vencida(c) -> "Normal" to AMARELO
             else -> when (Fb.atividade(c)) {
                 Fb.Atividade.ATIVA -> "Ativa" to VERDE
                 Fb.Atividade.POUCO -> "Pouco ativa" to AMARELO
@@ -394,7 +394,7 @@ class MainActivity : Activity() {
         // informações
         val (st, cor) = when {
             !c.ativa -> "Desativada" to ERRO
-            Fb.vencida(c) -> "Vencida" to AMARELO
+            Fb.vencida(c) -> "Normal" to AMARELO
             else -> when (Fb.atividade(c)) {
                 Fb.Atividade.ATIVA -> "Ativa (usou nos últimos 7 dias)" to VERDE
                 Fb.Atividade.POUCO -> "Pouco ativa (usou nos últimos 30 dias)" to AMARELO
@@ -449,9 +449,13 @@ class MainActivity : Activity() {
 
     private fun opcoesPrazo(c: Fb.Conta) {
         val base = if (c.vence > 0 && !Fb.vencida(c)) "a partir de ${Fb.data(c.vence)}" else "a partir de hoje"
-        val itens = PRAZOS.map { "Mais ${it.second} ($base)" } + (if (c.vence > 0 || c.normal) listOf("Deixar Premium (vitalício)") else emptyList())
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Prazo de ${c.email}")
-            .setItems(itens.toTypedArray()) { _, i -> if (i < PRAZOS.size) confirmaRenovar(c, PRAZOS[i].first) else confirmaRenovar(c, 0) }.show()
+        val acoes = mutableListOf<Pair<String, () -> Unit>>()
+        acoes += "✏  Premium por quantos dias? (você digita)" to { digitaDias(c) }
+        for ((dias, nome) in PRAZOS) acoes += "Mais ${nome} de Premium ($base)" to { confirmaRenovar(c, dias) }
+        if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
+        if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Premium de ${c.email}")
+            .setItems(acoes.map { it.first }.toTypedArray()) { _, i -> acoes[i].second() }.show()
     }
 
     private fun confirmaAtivar(c: Fb.Conta) {
@@ -1015,8 +1019,10 @@ class MainActivity : Activity() {
     private fun opcoesConta(c: Fb.Conta) {
         val acoes = mutableListOf<Pair<String, () -> Unit>>()
         val base = if (c.vence > 0 && !Fb.vencida(c)) "a partir de ${Fb.data(c.vence)}" else "a partir de hoje"
-        for ((dias, nome) in PRAZOS) acoes += "Pôr prazo: $nome ($base)" to { confirmaRenovar(c, dias) }
-        if (c.vence > 0 || c.normal) acoes += "Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
+        acoes += "✏  Premium por quantos dias? (você digita)" to { digitaDias(c) }
+        for ((dias, nome) in PRAZOS) acoes += "Mais $nome de Premium ($base)" to { confirmaRenovar(c, dias) }
+        if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
+        if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(if (c.ativa) "Desativar ${c.email}?" else "Reativar ${c.email}?")
@@ -1029,15 +1035,36 @@ class MainActivity : Activity() {
             .setItems(acoes.map { it.first }.toTypedArray()) { _, i -> acoes[i].second() }.show()
     }
 
-    private fun confirmaRenovar(c: Fb.Conta, dias: Long) {
-        val msg = if (dias <= 0) "${c.email} vai usar o SoundMusic para sempre."
+    /** o dono digita quantos dias de Premium a pessoa vai ter, contando de hoje */
+    private fun digitaDias(c: Fb.Conta) {
+        val et = campo("Ex.: 15", InputType.TYPE_CLASS_NUMBER, "")
+        val box = FrameLayout(this).apply { setPadding(d(20), d(8), d(20), 0); addView(et) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Quantos dias de Premium?")
+            .setMessage("Conta a partir de hoje. Quando acabar, ${c.email} volta pro plano normal (continua ouvindo, sem as funções do Premium).")
+            .setView(box)
+            .setPositiveButton("Continuar") { _, _ ->
+                val n = et.text.toString().trim().toLongOrNull()
+                if (n == null || n <= 0 || n > 3650) aviso("Digite um número de dias (1 a 3650)") else confirmaRenovar(c, n, deHoje = true)
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun confirmaTirar(c: Fb.Conta) {
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Tirar o Premium?")
+            .setMessage("${c.email} continua usando o SoundMusic no plano normal: sem TV, curtidas, playlists, vídeo, compartilhar e retrospectiva.")
+            .setPositiveButton("Tirar") { _, _ ->
+                trabalha({ Fb.tiraPremium(c) }) { erro -> if (erro != null) aviso(erro) else { aviso("Premium tirado"); contas = null; carrega() } }
+            }.setNegativeButton("Cancelar", null).show()
+    }
+
+    private fun confirmaRenovar(c: Fb.Conta, dias: Long, deHoje: Boolean = false) {
+        val msg = if (dias <= 0) "${c.email} vai ter o Premium para sempre."
         else {
-            val base = maxOf(Fb.agora(), c.vence)
-            "O acesso de ${c.email} vai até ${Fb.data(base + dias * 86_400_000L)}."
+            val base = if (deHoje) Fb.agora() else maxOf(Fb.agora(), c.vence)
+            "${c.email} vai ter o Premium até ${Fb.data(base + dias * 86_400_000L)}. Depois volta pro plano normal."
         }
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(if (dias <= 0) "Deixar vitalício?" else "Pôr prazo?").setMessage(msg)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(if (dias <= 0) "Deixar Premium vitalício?" else "Premium por $dias dias?").setMessage(msg)
             .setPositiveButton("Confirmar") { _, _ ->
-                trabalha({ Fb.renovar(c, dias) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
+                trabalha({ Fb.renovar(c, dias, deHoje) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
             }.setNegativeButton("Cancelar", null).show()
     }
 }
