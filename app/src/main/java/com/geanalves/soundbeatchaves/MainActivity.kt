@@ -334,6 +334,7 @@ class MainActivity : Activity() {
         trabalha({ try { Fb.liberados(c) } catch (_: Exception) { emptyList() } }) { tem ->
             val faltam = BANNERS_DONO.filter { it !in tem }
             if (faltam.isEmpty()) { aviso("Ela já tem todos os seus banners na biblioteca"); return@trabalha }
+            if (c.normal || c.vence > 0) aviso("Fica na biblioteca dela, mas só aparece no app quando a conta for Premium vitalício")
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Adicionar à biblioteca de ${c.email}")
                 .setItems(faltam.map { "✨  $it" }.toTypedArray()) { _, i ->
                     trabalha({ Fb.daBanner(c, faltam[i]) }) { e -> aviso(e ?: "“${faltam[i]}” foi pra biblioteca dela 🎬"); visuais.remove(c.uid); principal() }
@@ -566,6 +567,8 @@ class MainActivity : Activity() {
         }, lp(-1, -2, 8))
         acao("✎  ${if (c.nota.isBlank()) "Escrever anotação" else "Mudar anotação"}") { pedeNota(c) }
         acao("⏱  Pôr prazo ou deixar Premium") { opcoesPrazo(c) }
+        acao("✨  Adicionar banner à biblioteca dela") { escolheBannerPraDar(c) }
+        acao("🗑  Tirar banner da biblioteca dela") { escolheBannerPraTirar(c) }
         acao("⧉  Copiar e-mail") { copia(c.email) }
         acao("✉  Mandar e-mail") {
             try { startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + c.email)).putExtra(Intent.EXTRA_SUBJECT, "SoundMusic")) }
@@ -1172,7 +1175,7 @@ class MainActivity : Activity() {
         for ((dias, nome) in PRAZOS) acoes += "Mais $nome de Premium ($base)" to { confirmaRenovar(c, dias) }
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
-        if (!c.normal && c.vence <= 0) {
+        run {
             acoes += "✨  Adicionar banner à biblioteca dela" to { escolheBannerPraDar(c) }
             acoes += "🗑  Tirar banner da biblioteca dela" to { escolheBannerPraTirar(c) }
         }
