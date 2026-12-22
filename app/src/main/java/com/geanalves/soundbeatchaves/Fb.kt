@@ -360,11 +360,11 @@ object Fb {
     }
     // ---------------------------------------------------------------- anúncio com o link do app (QR Code)
     /** o link que o QR Code abre, o texto e qual anúncio do canto é o dele (config/divulga) */
-    class Divulga(val link: String, val texto: String, val anuncio: String, val icone: String = "")
+    class Divulga(val link: String, val texto: String, val anuncio: String, val icone: String = "", val video: Boolean = false)
     fun divulga(): Divulga? {
         val (cod, doc) = req("GET", "$BASE/config/divulga", null, token() ?: return null)
         if (cod != 200) return null
-        return Divulga(str(doc, "link"), str(doc, "texto"), str(doc, "anuncio"), str(doc, "icone"))
+        return Divulga(str(doc, "link"), str(doc, "texto"), str(doc, "anuncio"), str(doc, "icone"), bool(doc, "video") == true)
     }
     /** publica (ou troca) o anúncio do canto com o QR Code do link: o antigo sai de todo lugar */
     fun salvaDivulga(link: String, texto: String, jpeg: ByteArray, velho: String?, icone: String = ""): String? {
@@ -379,9 +379,14 @@ object Fb {
             w.put(JSONObject().put("delete", "$DOCS/anuncios/$velho"))
         }
         w.put(JSONObject().put("update", JSONObject().put("name", "$DOCS/config/divulga").put("fields", JSONObject()
-            .put("link", s(link)).put("texto", s(texto)).put("anuncio", s(novo)).put("icone", s(icone)))))
+            .put("link", s(link)).put("texto", s(texto)).put("anuncio", s(novo)).put("icone", s(icone))))
+            .put("updateMask", JSONObject().put("fieldPaths", JSONArray(listOf("link", "texto", "anuncio", "icone")))))
         return commit(w).second
     }
+    /** liga ou desliga o vídeo do SoundMusic no fim das músicas (usa o mesmo link do QR) */
+    fun ligaVideo(on: Boolean): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/config/divulga").put("fields", JSONObject().put("video", b(on))))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("video"))))).second
     /** tira o anúncio do link de todas as TVs */
     fun tiraDivulga(velho: String): String? {
         val w = JSONArray()

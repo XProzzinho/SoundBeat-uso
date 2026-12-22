@@ -686,6 +686,23 @@ class MainActivity : Activity() {
             val jpeg = java.io.ByteArrayOutputStream().also { AnuncioQr.cria(l, t, bmp(icone), nome(icone)).compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }.toByteArray()
             mudaAnuncio { Fb.salvaDivulga(l, t, jpeg, atual?.anuncio, icone) }
         }, lp(-1, -2, 8))
+        // vídeo animado do SoundMusic em tela cheia no fim das músicas (revezando com as imagens de tela cheia)
+        if (atual != null && atual.link.isNotBlank()) {
+            val v = atual.video
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(16), d(14), d(16), d(14))
+                background = redondo(if (v) CARD2 else CARD, 16, if (v) 2 else 1, if (v) ACC else Color.parseColor("#2E2E2A"))
+            }
+            val tx = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            tx.addView(txt("🎬  Vídeo do SoundMusic", 16f, INK, true))
+            tx.addView(txt(if (v) "Ligado: passa em tela cheia no fim das músicas, com o QR desse link" else "Desligado. Toque pra passar o vídeo de 15 s no fim das músicas",
+                12f, if (v) ACC else SOFT).apply { setPadding(0, d(4), 0, 0) })
+            card.addView(tx, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(txt(if (v) "LIGADO" else "LIGAR", 12f, if (v) Color.BLACK else ACC, true).apply {
+                setPadding(d(12), d(7), d(12), d(7)); background = redondo(if (v) ACC else Color.TRANSPARENT, 99, if (v) 0 else 1, ACC) })
+            toque(card) { mudaAnuncio { Fb.ligaVideo(!v) } }
+            conteudo.addView(card, lp(-1, -2, 10))
+        }
         if (atual != null && atual.anuncio.isNotBlank()) conteudo.addView(pequeno("Tirar das TVs", Color.parseColor("#FB7185")) { mudaAnuncio { Fb.tiraDivulga(atual.anuncio) } }, lp(-2, -2, 18))
         else conteudo.addView(View(this), lp(1, d(10)))
     }
