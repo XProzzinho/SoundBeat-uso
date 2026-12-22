@@ -366,6 +366,66 @@ class MainActivity : Activity() {
         addView(txt(valor, 14f, cor, true), LinearLayout.LayoutParams(0, -2, 1f))
     }
 
+    /** foto, nome e banner que a pessoa colocou no SoundMusic (lido da conta dela) */
+    private fun mostraVisual(c: Fb.Conta, fotoBox: FrameLayout, nomeApp: TextView, caixaBanner: LinearLayout) {
+        trabalha({ try { Fb.visual(c) } catch (_: Exception) { null } }) { v ->
+            if (v == null || detalhe != c.uid) return@trabalha
+            if (v.semPermissao) {
+                caixaBanner.visibility = View.VISIBLE
+                caixaBanner.addView(txt("Pra ver a foto e o banner da pessoa aqui, publique as regras novas do banco no Firebase (Firestore › Regras).", 12f, AMARELO).apply {
+                    background = redondo(CARD, 12); setPadding(d(14), d(10), d(14), d(10)) })
+                return@trabalha
+            }
+            if (v.nome.isNotBlank()) { nomeApp.text = "“${v.nome}” no SoundMusic"; nomeApp.visibility = View.VISIBLE }
+            val avRes = if (v.avatar.startsWith("sb")) resources.getIdentifier("av_${v.avatar}", "drawable", packageName).takeIf { it != 0 } else null
+            val bmp = if (v.avatar == "foto" && v.foto != null) android.graphics.BitmapFactory.decodeByteArray(v.foto, 0, v.foto.size) else null
+            if (avRes != null || bmp != null) {
+                fotoBox.removeAllViews()
+                val iv = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; if (bmp != null) setImageBitmap(bmp) else setImageResource(avRes!!) }
+                fotoBox.addView(iv, FrameLayout.LayoutParams(-1, -1))
+                fotoBox.outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(vw: View, o: android.graphics.Outline) { o.setOval(0, 0, vw.width, vw.height) } }
+                fotoBox.clipToOutline = true
+            }
+            val b = v.banner ?: return@trabalha
+            caixaBanner.visibility = View.VISIBLE
+            caixaBanner.addView(txt("🎬  Banner do perfil · " + when {
+                v.bannerNome.isNotBlank() -> v.bannerNome + (if (v.bannerDoDono) " (você colocou)" else "")
+                v.bannerDoDono -> "vídeo que você colocou"
+                else -> "vídeo que a pessoa escolheu"
+            }, 13f, SOFT, true).apply { setPadding(d(4), 0, 0, d(6)) })
+            val f = java.io.File(cacheDir, "banner_${c.uid}.mp4").apply { writeBytes(b) }
+            val box = FrameLayout(this).apply {
+                background = redondo(CARD, 14)
+                outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(vw: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, vw.width, vw.height, d(14).toFloat()) } }
+                clipToOutline = true
+            }
+            box.addView(videoLoop(f), FrameLayout.LayoutParams(-1, -1))
+            caixaBanner.addView(box, LinearLayout.LayoutParams(-1, d(130)))
+        }
+    }
+
+    /** vídeo em loop, sem som, cobrindo o espaço (corta as sobras) */
+    private fun videoLoop(f: java.io.File): View = android.view.TextureView(this).apply {
+        var mp: android.media.MediaPlayer? = null
+        fun acerta(vw: Int, vh: Int) {
+            if (vw <= 0 || vh <= 0 || width <= 0 || height <= 0) return
+            val k = maxOf(width.toFloat() / vw, height.toFloat() / vh)
+            setTransform(android.graphics.Matrix().apply { setScale(vw * k / width, vh * k / height, width / 2f, height / 2f) })
+        }
+        surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                try { mp = android.media.MediaPlayer().apply {
+                    setDataSource(f.absolutePath); setSurface(android.view.Surface(st)); isLooping = true; setVolume(0f, 0f)
+                    setOnVideoSizeChangedListener { _, vw, vh -> acerta(vw, vh) }
+                    setOnPreparedListener { it.start(); acerta(it.videoWidth, it.videoHeight) }
+                    prepareAsync() } } catch (_: Exception) {}
+            }
+            override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+            override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean { try { mp?.release() } catch (_: Exception) {}; mp = null; return true }
+            override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
+        }
+    }
+
     private fun telaDetalhe(c: Fb.Conta) {
         val on = Fb.online(c)
         conteudo.addView(pequeno("‹  Voltar", SOFT) { detalhe = null; principal() }.apply { }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = d(12) })
@@ -376,13 +436,20 @@ class MainActivity : Activity() {
         }
         val inicial = c.email.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
         val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        l1.addView(txt(inicial, 24f, Color.parseColor("#92400E"), true).apply { gravity = Gravity.CENTER; background = redondo(Color.WHITE, 99) }, LinearLayout.LayoutParams(d(54), d(54)).apply { rightMargin = d(14) })
+        val fotoBox = FrameLayout(this)
+        val nomeApp = txt("", 13f, Color.WHITE, true).apply { visibility = View.GONE }
+        val caixaBanner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        mostraVisual(c, fotoBox, nomeApp, caixaBanner)
+        l1.addView(fotoBox, LinearLayout.LayoutParams(d(54), d(54)).apply { rightMargin = d(14) })
+        fotoBox.addView(txt(inicial, 24f, Color.parseColor("#92400E"), true).apply { gravity = Gravity.CENTER; background = redondo(Color.WHITE, 99) }, FrameLayout.LayoutParams(-1, -1))
         val nt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        nt.addView(nomeApp)
         nt.addView(txt(c.email.ifBlank { c.uid }, 16f, Color.WHITE, true))
         nt.addView(txt(if (on) "● Online agora" else Fb.vistoTexto(c), 13f, if (on) VERDE else Color.parseColor("#C7D7FA"), on))
         l1.addView(nt, LinearLayout.LayoutParams(0, -2, 1f))
         topo.addView(l1)
         conteudo.addView(topo, lp(-1, -2, 12))
+        conteudo.addView(caixaBanner, lp(-1, -2, 12))
 
         // números
         val nums = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1025,9 +1092,9 @@ class MainActivity : Activity() {
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
         if (!c.normal && c.vence <= 0) {
-            acoes += "✨  I Am Atomic 4K" to { trabalha({ Fb.salvaBanner(c, resources.openRawResource(R.raw.banner_roxo).use { it.readBytes() }) }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬") } }
+            acoes += "✨  I Am Atomic 4K (só você coloca)" to { trabalha({ Fb.salvaBanner(c, resources.openRawResource(R.raw.banner_roxo).use { it.readBytes() }, "I Am Atomic 4K") }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬"); if (detalhe == c.uid) principal() } }
             acoes += "🎬  Banner do perfil (escolher vídeo)" to { contaBanner = c; try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"), 91) } catch (_: Exception) { aviso("Não achei os arquivos") } }
-            acoes += "✖  Tirar o banner do perfil" to { trabalha({ Fb.salvaBanner(c, null) }) { e -> aviso(e ?: "Banner tirado") } }
+            acoes += "✖  Tirar o banner do perfil" to { trabalha({ Fb.salvaBanner(c, null) }) { e -> aviso(e ?: "Banner tirado"); if (detalhe == c.uid) principal() } }
         }
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -1047,7 +1114,7 @@ class MainActivity : Activity() {
         if (res != RESULT_OK || uri == null) return
         trabalha({
             try { Fb.salvaBanner(c, contentResolver.openInputStream(uri)!!.use { it.readBytes() }) } catch (_: Exception) { "Não consegui abrir esse vídeo" }
-        }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬") }
+        }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬"); if (detalhe == c.uid) principal() }
     }
 
     /** o dono digita quantos dias de Premium a pessoa vai ter, contando de hoje */

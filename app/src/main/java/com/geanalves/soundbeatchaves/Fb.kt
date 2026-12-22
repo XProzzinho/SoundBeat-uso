@@ -432,12 +432,34 @@ object Fb {
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("ativa")))
         .put("currentDocument", JSONObject().put("exists", true)))).second
 
+    /** lê um documento qualquer: (código, documento) */
+    fun leDoc(caminho: String): Pair<Int, JSONObject> { val t = token() ?: return 0 to JSONObject(); return req("GET", "$BASE/$caminho", null, t) }
+    private fun campoTxt(d: JSONObject, k: String) = d.optJSONObject("fields")?.optJSONObject(k)?.optString("stringValue").orEmpty()
+    private fun campoNum(d: JSONObject, k: String) = d.optJSONObject("fields")?.optJSONObject(k)?.optString("integerValue")?.toLongOrNull() ?: 0L
+    private fun campoBytes(d: JSONObject, k: String) = d.optJSONObject("fields")?.optJSONObject(k)?.optString("bytesValue").orEmpty()
+
+    /** o que a pessoa colocou no SoundMusic: nome, foto (avatar do app ou foto dela) e o banner que está valendo */
+    class Visual(val nome: String, val avatar: String, val foto: ByteArray?, val banner: ByteArray?, val bannerNome: String, val bannerDoDono: Boolean, val semPermissao: Boolean)
+    fun visual(c: Conta): Visual {
+        val (cp, p) = leDoc("contas/${c.uid}/dados/perfil")
+        val (cb, b) = leDoc("contas/${c.uid}/dados/banner")
+        val (_, bd) = leDoc("config/banner_${c.uid}")
+        val foto = campoTxt(p, "foto").takeIf { it.isNotBlank() }?.let { try { android.util.Base64.decode(it, android.util.Base64.DEFAULT) } catch (_: Exception) { null } }
+        val meu = if (cb == 200) campoNum(b, "versao") else -1L
+        val dono = campoNum(bd, "versao")
+        val doDono = dono > meu
+        val v = if (doDono) campoBytes(bd, "video") else campoBytes(b, "video")
+        val banner = v.takeIf { it.isNotBlank() }?.let { try { android.util.Base64.decode(it, android.util.Base64.DEFAULT) } catch (_: Exception) { null } }
+        val nomeB = if (doDono) campoTxt(bd, "nome") else campoTxt(b, "nome")
+        return Visual(campoTxt(p, "nome"), campoTxt(p, "avatar"), foto, banner, nomeB, doDono, cp == 403 || cb == 403)
+    }
+
     /** banner em vídeo do perfil da pessoa (só Premium vitalício). bytes = null tira o banner */
-    fun salvaBanner(c: Conta, bytes: ByteArray?): String? {
+    fun salvaBanner(c: Conta, bytes: ByteArray?, nome: String = ""): String? {
         if (bytes != null && bytes.size > 900_000) return "Vídeo muito grande (máximo 900 KB, uns 3 a 5 segundos)"
         val b64 = if (bytes == null) "" else android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         return commit(JSONArray().put(JSONObject().put("update", JSONObject().put("name", "$DOCS/config/banner_${c.uid}")
-            .put("fields", JSONObject().put("video", JSONObject().put("bytesValue", b64)).put("versao", n(System.currentTimeMillis())))))).second
+            .put("fields", JSONObject().put("video", JSONObject().put("bytesValue", b64)).put("nome", s(nome)).put("versao", n(System.currentTimeMillis())))))).second
     }
 
     /** tira o Premium: a pessoa continua usando no plano normal (sem prazo) */
