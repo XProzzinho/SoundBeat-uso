@@ -432,6 +432,14 @@ object Fb {
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("ativa")))
         .put("currentDocument", JSONObject().put("exists", true)))).second
 
+    /** banner em vídeo do perfil da pessoa (só Premium vitalício). bytes = null tira o banner */
+    fun salvaBanner(c: Conta, bytes: ByteArray?): String? {
+        if (bytes != null && bytes.size > 900_000) return "Vídeo muito grande (máximo 900 KB, uns 3 a 5 segundos)"
+        val b64 = if (bytes == null) "" else android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        return commit(JSONArray().put(JSONObject().put("update", JSONObject().put("name", "$DOCS/config/banner_${c.uid}")
+            .put("fields", JSONObject().put("video", JSONObject().put("bytesValue", b64)).put("versao", n(System.currentTimeMillis())))))).second
+    }
+
     /** tira o Premium: a pessoa continua usando no plano normal (sem prazo) */
     fun tiraPremium(c: Conta): String? = commit(JSONArray().put(JSONObject()
         .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("dias", n(0)).put("semPremium", b(true))))

@@ -819,6 +819,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(pedido: Int, resultado: Int, dados: Intent?) {
         super.onActivityResult(pedido, resultado, dados)
+        if (pedido == 91) { recebeBanner(resultado, dados); return }
         if (pedido != PEDE_IMAGEM || resultado != RESULT_OK || dados == null || !Fb.logado) return
         val guardado = notas().getString("alvo", null) ?: return
         val alvo = if (guardado == "todos") null else guardado
@@ -1023,6 +1024,10 @@ class MainActivity : Activity() {
         for ((dias, nome) in PRAZOS) acoes += "Mais $nome de Premium ($base)" to { confirmaRenovar(c, dias) }
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
+        if (!c.normal && c.vence <= 0) {
+            acoes += "🎬  Banner do perfil (vídeo)" to { contaBanner = c; try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), 91) } catch (_: Exception) { aviso("Não achei a galeria") } }
+            acoes += "✖  Tirar o banner do perfil" to { trabalha({ Fb.salvaBanner(c, null) }) { e -> aviso(e ?: "Banner tirado") } }
+        }
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(if (c.ativa) "Desativar ${c.email}?" else "Reativar ${c.email}?")
@@ -1033,6 +1038,15 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(c.email)
             .setItems(acoes.map { it.first }.toTypedArray()) { _, i -> acoes[i].second() }.show()
+    }
+
+    private var contaBanner: Fb.Conta? = null
+    private fun recebeBanner(res: Int, data: Intent?) {
+        val c = contaBanner ?: return; val uri = data?.data
+        if (res != RESULT_OK || uri == null) return
+        trabalha({
+            try { Fb.salvaBanner(c, contentResolver.openInputStream(uri)!!.use { it.readBytes() }) } catch (_: Exception) { "Não consegui abrir esse vídeo" }
+        }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬") }
     }
 
     /** o dono digita quantos dias de Premium a pessoa vai ter, contando de hoje */
