@@ -329,7 +329,7 @@ class MainActivity : Activity() {
     private fun bolinha(cor: Int) = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(cor) } }
 
     /** banners prontos que o dono pode dar (os mesmos que vêm dentro do SoundMusic) */
-    private val BANNERS_DONO = listOf("I Am Atomic 4K", "Statue Of God", "Statue Of God Rindo")
+    private val BANNERS_DONO = listOf("I Am Atomic 4K", "Statue Of God", "Statue Of God Rindo", "Jujutsu Kaisen Luta", "Jujutsu Kaisen Energia")
 
     private fun escolheBannerPraDar(c: Fb.Conta) {
         trabalha({ try { Fb.liberados(c) } catch (_: Exception) { emptyList() } }) { tem ->
