@@ -1025,7 +1025,8 @@ class MainActivity : Activity() {
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
         if (!c.normal && c.vence <= 0) {
-            acoes += "🎬  Banner do perfil (vídeo)" to { contaBanner = c; try { startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("video/*"), 91) } catch (_: Exception) { aviso("Não achei a galeria") } }
+            acoes += "✨  Banner pronto (roxo)" to { trabalha({ Fb.salvaBanner(c, resources.openRawResource(R.raw.banner_roxo).use { it.readBytes() }) }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬") } }
+            acoes += "🎬  Banner do perfil (escolher vídeo)" to { contaBanner = c; try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"), 91) } catch (_: Exception) { aviso("Não achei os arquivos") } }
             acoes += "✖  Tirar o banner do perfil" to { trabalha({ Fb.salvaBanner(c, null) }) { e -> aviso(e ?: "Banner tirado") } }
         }
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {
