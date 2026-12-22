@@ -117,7 +117,8 @@ object Fb {
     class Conta(val uid: String, val email: String, val ativa: Boolean, val dias: Long,
                 val vence: Long /* 0 = vitalício */, val criadaEm: Long,
                 val visto: Long /* 0 = nunca */, val minutosUso: Long, val versao: String, val aparelho: String,
-                val nota: String /* anotação do dono */, val normal: Boolean = false /* plano normal (sem Premium) */)
+                val nota: String /* anotação do dono */, val normal: Boolean = false /* plano normal (sem Premium) */,
+                val pro: Boolean = true /* Premium Pro (com SoundMusic TV); false = só Premium */)
 
     enum class Atividade { ATIVA, POUCO, PARADA }
 
@@ -219,7 +220,7 @@ object Fb {
                 else -> criada >= CORTE_TESTE
             }
             Conta(id(it), str(it, "email"), bool(it, "ativa") != false, dias, vence, data(it, "criadaEm") ?: 0,
-                data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"), normal)
+                data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"), normal, str(it, "plano") != "premium")
         }.sortedWith(compareByDescending<Conta> { online(it) }.thenByDescending { it.visto }.thenByDescending { it.criadaEm }) to null
     }
 
@@ -495,6 +496,12 @@ object Fb {
                 .put("removeAllFromArray", JSONObject().put("values", JSONArray().put(s(nome))))))
         return commit(JSONArray().put(w)).second
     }
+
+    /** plano da pessoa: "premium" (tudo menos a TV) ou "pro" (tudo + SoundMusic TV) */
+    fun mudaPlano(c: Conta, plano: String): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/contas/${c.uid}").put("fields", JSONObject().put("plano", s(plano))))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("plano")))
+        .put("currentDocument", JSONObject().put("exists", true)))).second
 
     /** tira o Premium: a pessoa continua usando no plano normal (sem prazo) */
     fun tiraPremium(c: Conta): String? = commit(JSONArray().put(JSONObject()

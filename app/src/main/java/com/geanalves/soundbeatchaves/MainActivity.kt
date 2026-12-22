@@ -260,8 +260,8 @@ class MainActivity : Activity() {
     private fun textoPrazo(c: Fb.Conta) = when {
         c.normal && Fb.vencida(c) -> "Plano normal · o Premium acabou em ${Fb.data(c.vence)}"
         c.normal -> "Plano normal (sem Premium)"
-        c.vence <= 0 -> "⭐ Premium · vitalício"
-        else -> { val n = Fb.diasQueFaltam(c); "⭐ Premium · " + (if (n == 1L) "falta 1 dia" else "faltam $n dias") + " · até ${Fb.data(c.vence)}" }
+        c.vence <= 0 -> (if (c.pro) "∞ Premium Pro" else "⭐ Premium") + " · vitalício"
+        else -> { val n = Fb.diasQueFaltam(c); (if (c.pro) "∞ Premium Pro · " else "⭐ Premium · ") + (if (n == 1L) "falta 1 dia" else "faltam $n dias") + " · até ${Fb.data(c.vence)}" }
     }
 
     /** "vitalício" em dourado, com o símbolo do infinito pequeno na frente */
@@ -587,6 +587,7 @@ class MainActivity : Activity() {
             background = redondo(CARD, 12); setPadding(d(16), d(14), d(16), d(14)); toque(this, f)
         }, lp(-1, -2, 8))
         acao("✎  ${if (c.nota.isBlank()) "Escrever anotação" else "Mudar anotação"}") { pedeNota(c) }
+        acao("∞  Plano: ${if (c.pro) "Premium Pro (com SoundMusic TV)" else "Premium (sem a TV)"}") { escolhePlano(c) }
         acao("⏱  Pôr prazo ou deixar Premium") { opcoesPrazo(c) }
         acao("🖼  Moldura da foto (só você coloca)") { escolheMoldura(c) }
         acao("✨  Adicionar banner à biblioteca dela") { escolheBannerPraDar(c) }
@@ -1196,6 +1197,7 @@ class MainActivity : Activity() {
         acoes += "✏  Premium por quantos dias? (você digita)" to { digitaDias(c) }
         for ((dias, nome) in PRAZOS) acoes += "Mais $nome de Premium ($base)" to { confirmaRenovar(c, dias) }
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
+        acoes += "∞  Mudar plano (Premium ou Premium Pro)" to { escolhePlano(c) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
         run {
             acoes += "✨  Adicionar banner à biblioteca dela" to { escolheBannerPraDar(c) }
@@ -1220,6 +1222,22 @@ class MainActivity : Activity() {
         trabalha({
             try { Fb.salvaBanner(c, contentResolver.openInputStream(uri)!!.use { it.readBytes() }) } catch (_: Exception) { "Não consegui abrir esse vídeo" }
         }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬"); if (detalhe == c.uid) principal() }
+    }
+
+    /** Premium (tudo menos a TV) ou Premium Pro (tudo + SoundMusic TV). O prazo (dias ou vitalício) é à parte */
+    private fun escolhePlano(c: Fb.Conta) {
+        val ops = arrayOf("⭐  Premium — tudo, menos o SoundMusic TV", "∞  Premium Pro — tudo + SoundMusic TV (TVs, festa, espelhar)")
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Plano de ${c.email}")
+            .setItems(ops) { _, i ->
+                val plano = if (i == 0) "premium" else "pro"
+                trabalha({ Fb.mudaPlano(c, plano) }) { e ->
+                    if (e != null) aviso(e) else {
+                        aviso(if (i == 0) "Agora é Premium" else "Agora é Premium Pro ∞")
+                        if (c.normal) aviso("Lembre de dar o prazo ou deixar vitalício, senão continua no plano normal")
+                        contas = null; carrega()
+                    }
+                }
+            }.show()
     }
 
     /** o dono digita quantos dias de Premium a pessoa vai ter, contando de hoje */
