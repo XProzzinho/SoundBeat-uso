@@ -82,7 +82,7 @@ class Aviso : JobService() {
             val nm = c.getSystemService(NotificationManager::class.java) ?: return
             if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CANAL, "Contas novas", NotificationManager.IMPORTANCE_DEFAULT))
             val abre = PendingIntent.getActivity(c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            val titulo = if (novas.size == 1) "Conta nova no SoundBeat" else "${novas.size} contas novas no SoundBeat"
+            val titulo = if (novas.size == 1) "Conta nova no SoundMusic" else "${novas.size} contas novas no SoundMusic"
             val texto = novas.joinToString(", ") { it.email.ifBlank { "sem e-mail" } }
             @Suppress("DEPRECATION")
             val b = if (Build.VERSION.SDK_INT >= 26) android.app.Notification.Builder(c, CANAL) else android.app.Notification.Builder(c)

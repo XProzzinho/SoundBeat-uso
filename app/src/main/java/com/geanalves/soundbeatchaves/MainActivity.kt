@@ -133,7 +133,7 @@ class MainActivity : Activity() {
         // fundo roxo até embaixo, ondas neon no pé e o conteúdo no meio da tela
         tela.addView(Neon.tela(this, col), FrameLayout.LayoutParams(-1, -1))
         col.addView(ImageView(this).apply { setImageResource(R.drawable.logo_soundbeat) }, lp(d(130), d(130), 6))
-        col.addView(txt("Painel do SoundBeat", 25f, INK, true).apply { gravity = Gravity.CENTER }, lp(-1, -2, 4))
+        col.addView(txt("Music Painel", 25f, INK, true).apply { gravity = Gravity.CENTER }, lp(-1, -2, 4))
         col.addView(txt("Entre com a sua conta de administrador", 14f, SOFT).apply { gravity = Gravity.CENTER }, lp(-1, -2, 24))
         val email = campo("E-mail", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, Fb.email)
         val senha = campo("Senha", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -185,7 +185,7 @@ class MainActivity : Activity() {
         val topo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(18), d(18), d(14), d(6)) }
         topo.addView(ImageView(this).apply { setImageResource(R.drawable.logo_soundbeat) }, LinearLayout.LayoutParams(d(40), d(40)).apply { rightMargin = d(10) })
         val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        t.addView(txt("Painel do SoundBeat", 19f, INK, true)); t.addView(txt(Fb.email, 12f, SOFT))
+        t.addView(txt("Music Painel", 19f, INK, true)); t.addView(txt(Fb.email, 12f, SOFT))
         topo.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         roda = ProgressBar(this).apply { visibility = View.GONE; indeterminateTintList = ColorStateList.valueOf(ACC) }
         topo.addView(roda, LinearLayout.LayoutParams(d(26), d(26)).apply { rightMargin = d(8) })
@@ -419,7 +419,7 @@ class MainActivity : Activity() {
         acao("⏱  Pôr prazo ou deixar vitalício") { opcoesPrazo(c) }
         acao("⧉  Copiar e-mail") { copia(c.email) }
         acao("✉  Mandar e-mail") {
-            try { startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + c.email)).putExtra(Intent.EXTRA_SUBJECT, "SoundBeat")) }
+            try { startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + c.email)).putExtra(Intent.EXTRA_SUBJECT, "SoundMusic")) }
             catch (_: Exception) { aviso("Nenhum app de e-mail encontrado") }
         }
         acao(if (c.ativa) "⛔  Desativar a conta" else "✓  Reativar a conta", if (c.ativa) ERRO else VERDE) { confirmaAtivar(c) }
@@ -456,7 +456,7 @@ class MainActivity : Activity() {
     private fun confirmaAtivar(c: Fb.Conta) {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (c.ativa) "Desativar ${c.email}?" else "Reativar ${c.email}?")
-            .setMessage(if (c.ativa) "A pessoa sai do SoundBeat em até 15 minutos (com internet)." else "A pessoa volta a usar o SoundBeat.")
+            .setMessage(if (c.ativa) "A pessoa sai do SoundMusic em até 15 minutos (com internet)." else "A pessoa volta a usar o SoundMusic.")
             .setPositiveButton(if (c.ativa) "Desativar" else "Reativar") { _, _ ->
                 trabalha({ Fb.ativar(c, !c.ativa) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
             }.setNegativeButton("Cancelar", null).show()
@@ -481,11 +481,11 @@ class MainActivity : Activity() {
             catch (_: Exception) { aviso("Nenhum navegador encontrado") }
         }, lp(-1, -2))
         when (beatplay.situacao) {
-            BeatPlay.Situacao.LIGANDO -> recado("Falando com o BeatPlay…")
-            BeatPlay.Situacao.SEM_APP -> { recado("O BeatPlay não está instalado neste celular. O estilo é trocado por ele.", AMARELO); baixar("Baixar o BeatPlay") }
-            BeatPlay.Situacao.ANTIGO -> { recado("O BeatPlay deste celular é antigo. Atualize pra trocar o estilo por aqui.", AMARELO); baixar("Atualizar o BeatPlay") }
+            BeatPlay.Situacao.LIGANDO -> recado("Falando com o Music Player…")
+            BeatPlay.Situacao.SEM_APP -> { recado("O Music Player não está instalado neste celular. O estilo é trocado por ele.", AMARELO); baixar("Baixar o Music Player") }
+            BeatPlay.Situacao.ANTIGO -> { recado("O Music Player deste celular é antigo. Atualize pra trocar o estilo por aqui.", AMARELO); baixar("Atualizar o Music Player") }
             BeatPlay.Situacao.PRONTO -> {
-                recado("Toque num estilo. As TVs ligadas no BeatPlay deste celular trocam na hora.")
+                recado("Toque num estilo. As TVs ligadas no Music Player deste celular trocam na hora.")
                 for (e in beatplay.estilos) {
                     val marcado = e.chave == beatplay.atual
                     val card = LinearLayout(this).apply {
@@ -498,7 +498,7 @@ class MainActivity : Activity() {
                     if (e.descricao.isNotBlank()) col.addView(txt(e.descricao, 12f, SOFT))
                     card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
                     if (marcado) card.addView(txt("Na TV", 12f, ACC, true).apply { setPadding(d(10), 0, 0, 0) })
-                    toque(card) { if (!marcado && !beatplay.escolhe(e.chave)) aviso("O BeatPlay não respondeu. Tenta de novo.") }
+                    toque(card) { if (!marcado && !beatplay.escolhe(e.chave)) aviso("O Music Player não respondeu. Tenta de novo.") }
                     conteudo.addView(card, lp(-1, -2, 8))
                 }
             }
@@ -685,12 +685,12 @@ class MainActivity : Activity() {
             conteudo.addView(titulo("SÓ NESTE CELULAR"))
             paragrafo("Você pôs antes dos anúncios irem pela internet. Passam só nas suas TVs. Pra mandar pros clientes, ponha a imagem em Tela cheia.")
             for (a in antigos) cartaoAnuncio(ImageView(this).apply { a.foto?.let { setImageBitmap(it) }; scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK) }, a.ativo,
-                "Ele sai do BeatPlay deste celular.", { if (!beatplay.ligaAnuncio(a.id, !a.ativo)) semBeatPlay() }, { if (!beatplay.tiraAnuncio(a.id)) semBeatPlay() })
+                "Ele sai do Music Player deste celular.", { if (!beatplay.ligaAnuncio(a.id, !a.ativo)) semBeatPlay() }, { if (!beatplay.tiraAnuncio(a.id)) semBeatPlay() })
         }
 
         conteudo.addView(titulo("CLIENTES (${clientes.size})"))
-        paragrafo(if (clientes.isEmpty()) "Quem tiver o BeatPlay novo aparece aqui sozinho quando abrir o app."
-            else "Toque num cliente pra dar o nome, escolher o que passa nele e pôr anúncios só dele. O código é o mesmo que aparece no BeatPlay dele, em Configurações.")
+        paragrafo(if (clientes.isEmpty()) "Quem tiver o Music Player novo aparece aqui sozinho quando abrir o app."
+            else "Toque num cliente pra dar o nome, escolher o que passa nele e pôr anúncios só dele. O código é o mesmo que aparece no Music Player dele, em Configurações.")
         if (clientes.isEmpty()) return
         val lista = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         fun mostra() {
@@ -731,11 +731,11 @@ class MainActivity : Activity() {
         info.addView(infoLinha("Última vez", vistoCliente(c), if (c.online) VERDE else INK))
         info.addView(infoLinha("Aparelho", c.aparelho.ifBlank { "—" }))
         info.addView(infoLinha("TVs ligadas", c.tvs.toString()))
-        info.addView(infoLinha("BeatPlay", if (c.versao.isBlank()) "—" else "v${c.versao}"))
+        info.addView(infoLinha("Music Player", if (c.versao.isBlank()) "—" else "v${c.versao}"))
         if (c.criado > 0) info.addView(infoLinha("Cliente desde", Fb.data(c.criado)))
         conteudo.addView(info, lp(-1, -2, 10))
         conteudo.addView(pequeno(if (c.nome.isBlank()) "✎  Dar um nome" else "✎  Mudar o nome") { pedeNomeCliente(c) }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = d(14) })
-        if (c.antigo) conteudo.addView(txt("Esse cliente precisa atualizar o BeatPlay (v88 ou mais nova) pra tudo que você escolher aqui valer na TV dele.", 13f, AMARELO)
+        if (c.antigo) conteudo.addView(txt("Esse cliente precisa atualizar o Music Player (v88 ou mais nova) pra tudo que você escolher aqui valer na TV dele.", 13f, AMARELO)
             .apply { setPadding(d(4), 0, d(4), d(12)) }, lp(-1, -2))
         conteudo.addView(titulo("TELA CHEIA"))
         paragrafo("Na troca de música, por uns 8 segundos. Os ligados revezam.")
@@ -748,7 +748,7 @@ class MainActivity : Activity() {
         listaAnuncios(c, g, true, "+ Pôr um só dele no canto")
         conteudo.addView(pequeno("Tirar da lista", ERRO) {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Tirar ${c.nome.ifBlank { c.codigo }} da lista?")
-                .setMessage("Apaga o nome e os anúncios que são só dele. Se ele ainda usa o BeatPlay, volta a aparecer sem nome e continua com os gerais.")
+                .setMessage("Apaga o nome e os anúncios que são só dele. Se ele ainda usa o Music Player, volta a aparecer sem nome e continua com os gerais.")
                 .setPositiveButton("Tirar") { _, _ -> cliente = null; mudaAnuncio { Fb.tiraCliente(c, g) } }.setNegativeButton("Cancelar", null).show()
         }, LinearLayout.LayoutParams(-2, -2))
     }
@@ -759,7 +759,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Salvar") { _, _ -> val n = et.text.toString().trim().take(60); mudaAnuncio { Fb.nomeiaCliente(c, n) } }
             .setNegativeButton("Cancelar", null).show()
     }
-    private fun semBeatPlay() = aviso("O BeatPlay não respondeu. Tenta de novo.")
+    private fun semBeatPlay() = aviso("O Music Player não respondeu. Tenta de novo.")
 
     private val PEDE_IMAGEM = 7
     private fun notas() = getSharedPreferences("sb_anuncios", MODE_PRIVATE)
@@ -905,7 +905,7 @@ class MainActivity : Activity() {
         conteudo.addView(titulo("MENSAGEM PARA TODOS"))
         val msg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
         val atual = txt("Carregando…", 13f, SOFT)
-        msg.addView(txt("Aparece uma vez no SoundBeat de cada pessoa (ex.: versão nova, manutenção).", 12f, SOFT))
+        msg.addView(txt("Aparece uma vez no SoundMusic de cada pessoa (ex.: versão nova, manutenção).", 12f, SOFT))
         msg.addView(atual.apply { setPadding(0, d(10), 0, d(10)) })
         val bts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         bts.addView(pilula("Escrever mensagem", true) { escreveAviso() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
@@ -942,7 +942,7 @@ class MainActivity : Activity() {
     private fun confirmaVersao(n: Int) {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (n <= 0) "Desligar a versão mínima?" else "Exigir a versão 1.$n?")
-            .setMessage(if (n <= 0) "Qualquer versão do SoundBeat volta a funcionar." else "Quem tiver uma versão mais velha que a 1.$n vai ver \"Aplicativo desatualizado\" e vai precisar atualizar. Pode levar até 15 minutos pra aparecer.")
+            .setMessage(if (n <= 0) "Qualquer versão do SoundMusic volta a funcionar." else "Quem tiver uma versão mais velha que a 1.$n vai ver \"Aplicativo desatualizado\" e vai precisar atualizar. Pode levar até 15 minutos pra aparecer.")
             .setPositiveButton(if (n <= 0) "Desligar" else "Exigir") { _, _ ->
                 trabalha({ Fb.mudaVersaoMinima(n) }) { e -> if (e != null) aviso(e) else { aviso("Pronto"); principal() } }
             }.setNegativeButton("Cancelar", null).show()
@@ -959,11 +959,11 @@ class MainActivity : Activity() {
     }
 
     private fun escreveAviso() {
-        val et = campo("Ex.: Saiu versão nova! Atualize em SoundBeat › Atualização", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE, "")
+        val et = campo("Ex.: Saiu versão nova! Atualize em SoundMusic › Atualização", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE, "")
         et.isSingleLine = false; et.minLines = 3; et.maxLines = 6
         val box = FrameLayout(this).apply { setPadding(d(20), d(8), d(20), 0); addView(et) }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Mensagem para todos")
-            .setMessage("Vai aparecer uma vez no SoundBeat de cada pessoa.").setView(box)
+            .setMessage("Vai aparecer uma vez no SoundMusic de cada pessoa.").setView(box)
             .setPositiveButton("Mandar") { _, _ ->
                 val t = et.text.toString().trim().take(400)
                 if (t.isEmpty()) { aviso("Escreve a mensagem"); return@setPositiveButton }
@@ -979,7 +979,7 @@ class MainActivity : Activity() {
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(if (c.ativa) "Desativar ${c.email}?" else "Reativar ${c.email}?")
-                .setMessage(if (c.ativa) "A pessoa sai do SoundBeat em até 15 minutos (com internet)." else "A pessoa volta a usar o SoundBeat.")
+                .setMessage(if (c.ativa) "A pessoa sai do SoundMusic em até 15 minutos (com internet)." else "A pessoa volta a usar o SoundMusic.")
                 .setPositiveButton(if (c.ativa) "Desativar" else "Reativar") { _, _ ->
                     trabalha({ Fb.ativar(c, !c.ativa) }) { erro -> if (erro != null) aviso(erro) else { aviso("Pronto"); contas = null; carrega() } }
                 }.setNegativeButton("Cancelar", null).show()
@@ -989,7 +989,7 @@ class MainActivity : Activity() {
     }
 
     private fun confirmaRenovar(c: Fb.Conta, dias: Long) {
-        val msg = if (dias <= 0) "${c.email} vai usar o SoundBeat para sempre."
+        val msg = if (dias <= 0) "${c.email} vai usar o SoundMusic para sempre."
         else {
             val base = maxOf(Fb.agora(), c.vence)
             "O acesso de ${c.email} vai até ${Fb.data(base + dias * 86_400_000L)}."

@@ -72,7 +72,7 @@ object Fb {
             404 -> "Essa conta ainda não é administradora. No Firestore, na coleção admins, o ID do documento tem que ser " +
                 "exatamente este UID: $uid"
             403 -> "O banco não deixou conferir a conta. No Firebase, em Firestore Database > Regras, cole as regras do " +
-                "SoundBeat e toque em Publicar. Seu UID: $uid"
+                "SoundMusic e toque em Publicar. Seu UID: $uid"
             -1 -> "Sem internet. Confere a conexão e tenta de novo."
             else -> "Não deu para conferir a conta agora ($cod). Tenta de novo."
         }
