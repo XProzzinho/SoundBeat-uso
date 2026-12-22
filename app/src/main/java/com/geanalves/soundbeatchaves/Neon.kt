@@ -38,12 +38,12 @@ object Neon {
     val BORDA = Color.parseColor("#2E2E2A")
     val INK = Color.parseColor("#F5F5F0")
     val SOFT = Color.parseColor("#A3A39A")
-    val ACC = Color.parseColor("#5AA9FF")
-    val ROXO = Color.parseColor("#1440A8")
-    val AZUL = Color.parseColor("#38BDF8")
+    val ACC = Color.parseColor("#FBBF24")
+    val ROXO = Color.parseColor("#92400E")
+    val AZUL = Color.parseColor("#FDE68A")
     val ERRO = Color.parseColor("#FB7185")
     val VERDE = Color.parseColor("#86EFAC")
-    val TOPO = Color.parseColor("#0B1A4A")
+    val TOPO = Color.parseColor("#3A2405")
     val BASE = Color.parseColor("#0C0C0C")
 
     fun d(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
@@ -211,7 +211,7 @@ object Neon {
             private set
 
         init {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#3B82F6"), Color.parseColor("#1D4ED8")))
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#FDE68A"), Color.parseColor("#F59E0B"), Color.parseColor("#B45309")))
                 .apply { cornerRadius = d(c, 99f) }
             elevation = d(c, 8f)
             if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = ACC; outlineAmbientShadowColor = ACC }

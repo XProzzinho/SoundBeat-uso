@@ -37,9 +37,9 @@ class MainActivity : Activity() {
     private val CARD2 = Color.parseColor("#1C1C1A")
     private val INK = Color.parseColor("#F5F5F0")
     private val SOFT = Color.parseColor("#A3A39A")
-    private val ACC = Color.parseColor("#5AA9FF")
-    private val ROXO = Color.parseColor("#1440A8")
-    private val AZUL = Color.parseColor("#38BDF8")
+    private val ACC = Color.parseColor("#FBBF24")
+    private val ROXO = Color.parseColor("#92400E")
+    private val AZUL = Color.parseColor("#FDE68A")
     private val VERDE = Color.parseColor("#86EFAC")
     private val ERRO = Color.parseColor("#FB7185")
     private val AMARELO = Color.parseColor("#FCD34D")
@@ -84,7 +84,7 @@ class MainActivity : Activity() {
     private fun redondo(cor: Int, r: Int, borda: Int = 0, corBorda: Int = 0) = GradientDrawable().apply {
         setColor(cor); cornerRadius = d(r).toFloat(); if (borda > 0) setStroke(d(borda), corBorda)
     }
-    private fun degrade(r: Int = 99) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#38BDF8"), Color.parseColor("#3B82F6"), Color.parseColor("#1D4ED8"))).apply { cornerRadius = d(r).toFloat() }
+    private fun degrade(r: Int = 99) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#FDE68A"), Color.parseColor("#F59E0B"), Color.parseColor("#B45309"))).apply { cornerRadius = d(r).toFloat() }
     private fun lp(w: Int, h: Int, baixo: Int = 0) = LinearLayout.LayoutParams(w, h).apply { bottomMargin = d(baixo) }
     private fun toque(v: View, f: () -> Unit) { v.isClickable = true; v.setOnClickListener { if (!ocupado) f() } }
 
@@ -371,11 +371,11 @@ class MainActivity : Activity() {
         // cabeçalho
         val topo = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(d(18), d(18), d(18), d(18))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#0B1A4A"), Color.parseColor("#1440A8"), Color.parseColor("#38BDF8"))).apply { cornerRadius = d(16).toFloat() }
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#3A2405"), Color.parseColor("#92400E"), Color.parseColor("#FDE68A"))).apply { cornerRadius = d(16).toFloat() }
         }
         val inicial = c.email.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
         val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        l1.addView(txt(inicial, 24f, Color.parseColor("#1440A8"), true).apply { gravity = Gravity.CENTER; background = redondo(Color.WHITE, 99) }, LinearLayout.LayoutParams(d(54), d(54)).apply { rightMargin = d(14) })
+        l1.addView(txt(inicial, 24f, Color.parseColor("#92400E"), true).apply { gravity = Gravity.CENTER; background = redondo(Color.WHITE, 99) }, LinearLayout.LayoutParams(d(54), d(54)).apply { rightMargin = d(14) })
         val nt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         nt.addView(txt(c.email.ifBlank { c.uid }, 16f, Color.WHITE, true))
         nt.addView(txt(if (on) "● Online agora" else Fb.vistoTexto(c), 13f, if (on) VERDE else Color.parseColor("#C7D7FA"), on))
