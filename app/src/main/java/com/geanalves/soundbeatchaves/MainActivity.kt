@@ -264,11 +264,12 @@ class MainActivity : Activity() {
         addView(txt(nome, 11f, SOFT).apply { gravity = Gravity.CENTER })
     }
 
+    private fun iconeNivel(c: Fb.Conta) = when (c.plano) { "prata" -> "🥈"; "premium" -> "⭐"; else -> "💎" }
     private fun textoPrazo(c: Fb.Conta) = when {
         c.normal && Fb.vencida(c) -> "Plano normal · o Premium acabou em ${Fb.data(c.vence)}"
         c.normal -> "Plano normal (sem Premium)"
-        c.vence <= 0 -> (if (c.pro) "∞ Premium Pro" else "⭐ Premium") + " · vitalício"
-        else -> { val n = Fb.diasQueFaltam(c); (if (c.pro) "∞ Premium Pro · " else "⭐ Premium · ") + (if (n == 1L) "falta 1 dia" else "faltam $n dias") + " · até ${Fb.data(c.vence)}" }
+        c.vence <= 0 -> "${iconeNivel(c)} Premium ${c.nivel} · vitalício"
+        else -> { val n = Fb.diasQueFaltam(c); "${iconeNivel(c)} Premium ${c.nivel} · " + (if (n == 1L) "falta 1 dia" else "faltam $n dias") + " · até ${Fb.data(c.vence)}" }
     }
 
     /** "vitalício" em dourado, com o símbolo do infinito pequeno na frente */
@@ -604,7 +605,7 @@ class MainActivity : Activity() {
             conteudo.addView(card, lp(-1, -2, 14))
         }
         grupo("PREMIUM", listOf(
-            Triple("∞", "Plano: ${if (c.pro) "Premium Pro (com SoundMusic TV)" else "Premium (sem a TV)"}") { escolhePlano(c) },
+            Triple(iconeNivel(c), "Nível: Premium ${c.nivel}") { escolhePlano(c) },
             Triple("⏱", "Prazo: ${textoPrazo(c)}") { opcoesPrazo(c) }))
         grupo("VISUAL DO PERFIL", listOf(
             Triple("🖼", "Moldura da foto") { escolheMoldura(c) },
@@ -1217,7 +1218,7 @@ class MainActivity : Activity() {
         acoes += "✏  Premium por quantos dias? (você digita)" to { digitaDias(c) }
         for ((dias, nome) in PRAZOS) acoes += "Mais $nome de Premium ($base)" to { confirmaRenovar(c, dias) }
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
-        acoes += "∞  Mudar plano (Premium ou Premium Pro)" to { escolhePlano(c) }
+        acoes += "💎  Mudar nível (Prata, Ouro ou Diamante)" to { escolhePlano(c) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
         run {
             acoes += "✨  Adicionar banner à biblioteca dela" to { escolheBannerPraDar(c) }
@@ -1246,13 +1247,13 @@ class MainActivity : Activity() {
 
     /** Premium (tudo menos a TV) ou Premium Pro (tudo + SoundMusic TV). O prazo (dias ou vitalício) é à parte */
     private fun escolhePlano(c: Fb.Conta) {
-        val ops = arrayOf("⭐  Premium — tudo, menos o SoundMusic TV", "∞  Premium Pro — tudo + SoundMusic TV (TVs, festa, espelhar)")
+        val ops = arrayOf("🥈  Prata — selo prata, acesso normal", "⭐  Ouro — selo dourado, tudo menos o SoundMusic TV", "💎  Diamante — selo de diamante, tudo + SoundMusic TV")
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Plano de ${c.email}")
             .setItems(ops) { _, i ->
-                val plano = if (i == 0) "premium" else "pro"
+                val plano = arrayOf("prata", "premium", "pro")[i]
                 trabalha({ Fb.mudaPlano(c, plano) }) { e ->
                     if (e != null) aviso(e) else {
-                        aviso(if (i == 0) "Agora é Premium" else "Agora é Premium Pro ∞")
+                        aviso("Agora é Premium " + arrayOf("Prata", "Ouro", "Diamante")[i])
                         if (c.normal) aviso("Lembre de dar o prazo ou deixar vitalício, senão continua no plano normal")
                         contas = null; carrega()
                     }

@@ -118,7 +118,10 @@ object Fb {
                 val vence: Long /* 0 = vitalício */, val criadaEm: Long,
                 val visto: Long /* 0 = nunca */, val minutosUso: Long, val versao: String, val aparelho: String,
                 val nota: String /* anotação do dono */, val normal: Boolean = false /* plano normal (sem Premium) */,
-                val pro: Boolean = true /* Premium Pro (com SoundMusic TV); false = só Premium */)
+                val plano: String = "pro" /* "prata", "premium" (ouro) ou "pro" (diamante) */) {
+        val pro: Boolean get() = plano == "pro"
+        val nivel: String get() = when (plano) { "prata" -> "Prata"; "premium" -> "Ouro"; else -> "Diamante" }
+    }
 
     enum class Atividade { ATIVA, POUCO, PARADA }
 
@@ -220,7 +223,7 @@ object Fb {
                 else -> criada >= CORTE_TESTE
             }
             Conta(id(it), str(it, "email"), bool(it, "ativa") != false, dias, vence, data(it, "criadaEm") ?: 0,
-                data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"), normal, str(it, "plano") != "premium")
+                data(it, "vistoEm") ?: 0, num(it, "minutosUso") ?: 0, str(it, "versao"), str(it, "aparelho"), str(it, "nota"), normal, str(it, "plano").ifBlank { "pro" })
         }.sortedWith(compareByDescending<Conta> { online(it) }.thenByDescending { it.visto }.thenByDescending { it.criadaEm }) to null
     }
 
