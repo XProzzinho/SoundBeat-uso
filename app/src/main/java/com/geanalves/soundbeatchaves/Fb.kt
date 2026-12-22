@@ -475,6 +475,13 @@ object Fb {
         return commit(JSONArray().put(w)).second
     }
 
+    /** põe um banner pronto na biblioteca da pessoa (não muda o banner que ela está usando) */
+    fun daBanner(c: Conta, nome: String): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/config/banner_${c.uid}").put("fields", JSONObject()))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray()))
+        .put("updateTransforms", JSONArray().put(JSONObject().put("fieldPath", "liberados")
+            .put("appendMissingElements", JSONObject().put("values", JSONArray().put(s(nome)))))))).second
+
     /** tira um banner pronto da lista da pessoa (se estiver valendo, sai do perfil dela) */
     fun tiraDaLista(c: Conta, nome: String): String? {
         val w = JSONObject().put("update", JSONObject().put("name", "$DOCS/config/banner_${c.uid}").put("fields", JSONObject()))

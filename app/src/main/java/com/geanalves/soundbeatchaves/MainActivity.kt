@@ -327,14 +327,86 @@ class MainActivity : Activity() {
 
     private fun bolinha(cor: Int) = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(cor) } }
 
+    /** banners prontos que o dono pode dar (os mesmos que vêm dentro do SoundMusic) */
+    private val BANNERS_DONO = listOf("I Am Atomic 4K")
+
+    private fun escolheBannerPraDar(c: Fb.Conta) {
+        trabalha({ try { Fb.liberados(c) } catch (_: Exception) { emptyList() } }) { tem ->
+            val faltam = BANNERS_DONO.filter { it !in tem }
+            if (faltam.isEmpty()) { aviso("Ela já tem todos os seus banners na biblioteca"); return@trabalha }
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Adicionar à biblioteca de ${c.email}")
+                .setItems(faltam.map { "✨  $it" }.toTypedArray()) { _, i ->
+                    trabalha({ Fb.daBanner(c, faltam[i]) }) { e -> aviso(e ?: "“${faltam[i]}” foi pra biblioteca dela 🎬"); visuais.remove(c.uid); principal() }
+                }.show()
+        }
+    }
+    private fun escolheBannerPraTirar(c: Fb.Conta) {
+        trabalha({ try { Fb.liberados(c) } catch (_: Exception) { emptyList() } }) { tem ->
+            if (tem.isEmpty()) { aviso("A biblioteca de banners dela está vazia"); return@trabalha }
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Tirar da biblioteca de ${c.email}")
+                .setItems(tem.map { "🗑  $it" }.toTypedArray()) { _, i ->
+                    trabalha({ Fb.tiraDaLista(c, tem[i]) }) { e -> aviso(e ?: "Tirado da biblioteca dela"); visuais.remove(c.uid); principal() }
+                }.show()
+        }
+    }
+
+    /** foto e banner de cada conta (lidos uma vez e guardados enquanto o painel está aberto) */
+    private val visuais = HashMap<String, Pair<Fb.Visual?, android.graphics.Bitmap?>>()
+    private val buscandoVisual = HashSet<String>()
+    private fun fotoDe(v: Fb.Visual): android.graphics.Bitmap? = when {
+        v.avatar == "foto" && v.foto != null -> android.graphics.BitmapFactory.decodeByteArray(v.foto, 0, v.foto.size)
+        v.avatar.startsWith("sb") -> resources.getIdentifier("av_${v.avatar}", "drawable", packageName).takeIf { it != 0 }?.let { android.graphics.BitmapFactory.decodeResource(resources, it) }
+        else -> null
+    }
+    /** um quadro do vídeo do banner (pra mostrar na lista sem pesar) */
+    private fun quadroDoBanner(uid: String, b: ByteArray?): android.graphics.Bitmap? {
+        if (b == null) return null
+        return try {
+            val f = java.io.File(cacheDir, "banner_$uid.mp4").apply { writeBytes(b) }
+            val r = android.media.MediaMetadataRetriever(); r.setDataSource(f.absolutePath)
+            val q = r.getFrameAtTime(1_000_000) ?: r.frameAtTime; r.release(); q
+        } catch (_: Exception) { null }
+    }
+    private fun pintaVisual(c: Fb.Conta, foto: FrameLayout, fundo: ImageView, sombra: View, chip: TextView) {
+        val (v, quadro) = visuais[c.uid] ?: return
+        if (v == null) return
+        fotoDe(v)?.let { bm -> foto.removeAllViews(); foto.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bm) }, FrameLayout.LayoutParams(-1, -1)) }
+        if (quadro != null) { fundo.setImageBitmap(quadro); fundo.visibility = View.VISIBLE; sombra.visibility = View.VISIBLE }
+        val n = v.bannerNome.ifBlank { if (v.banner != null) "vídeo dela" else "" }
+        if (n.isNotBlank() || v.liberados.isNotEmpty()) {
+            chip.text = "🎬 " + (if (n.isNotBlank()) n else "sem banner") + (if (v.liberados.isNotEmpty()) "  ·  ${v.liberados.size} na biblioteca" else "")
+            chip.visibility = View.VISIBLE
+        }
+    }
+
     private fun linhaConta(c: Fb.Conta): View {
         val on = Fb.online(c)
+        // moldura: o banner da pessoa fica no fundo do cartão (escurecido pra ler)
+        val moldura = FrameLayout(this).apply {
+            background = redondo(CARD, 14, if (on) 1 else 0, VERDE)
+            outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(vw: View, o: android.graphics.Outline) { o.setRoundRect(0, 0, vw.width, vw.height, d(14).toFloat()) } }
+            clipToOutline = true
+        }
+        val fundo = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = View.GONE }
+        val sombra = View(this).apply { setBackgroundColor(Color.argb(185, 12, 12, 12)); visibility = View.GONE }
+        moldura.addView(fundo, FrameLayout.LayoutParams(-1, -1)); moldura.addView(sombra, FrameLayout.LayoutParams(-1, -1))
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = redondo(CARD, 14, if (on) 1 else 0, VERDE); setPadding(d(16), d(12), d(16), d(12))
+            setPadding(d(16), d(12), d(16), d(12))
         }
+        moldura.addView(card, FrameLayout.LayoutParams(-1, -2))
         val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        l1.addView(bolinha(if (on) VERDE else Color.parseColor("#4B5563")), LinearLayout.LayoutParams(d(10), d(10)).apply { rightMargin = d(10) })
+        // foto da pessoa (a que ela colocou no SoundMusic), com a bolinha de online no canto
+        val fotoCx = FrameLayout(this)
+        val foto = FrameLayout(this).apply {
+            background = redondo(CARD2, 99)
+            outlineProvider = object : android.view.ViewOutlineProvider() { override fun getOutline(vw: View, o: android.graphics.Outline) { o.setOval(0, 0, vw.width, vw.height) } }
+            clipToOutline = true
+            addView(txt(c.email.firstOrNull()?.uppercaseChar()?.toString() ?: "?", 16f, SOFT, true).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(-1, -1))
+        }
+        fotoCx.addView(foto, FrameLayout.LayoutParams(d(40), d(40)))
+        fotoCx.addView(bolinha(if (on) VERDE else Color.parseColor("#4B5563")), FrameLayout.LayoutParams(d(12), d(12), Gravity.BOTTOM or Gravity.END))
+        l1.addView(fotoCx, LinearLayout.LayoutParams(d(42), d(42)).apply { rightMargin = d(10) })
         l1.addView(txt(c.email.ifBlank { c.uid }, 15f, INK, true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END },
             LinearLayout.LayoutParams(0, -2, 1f))
         val (st, cor) = when {
@@ -348,15 +420,22 @@ class MainActivity : Activity() {
         }
         l1.addView(txt(st, 12f, cor, true).apply { background = redondo(CARD2, 99); setPadding(d(10), d(4), d(10), d(4)) })
         card.addView(l1)
-        card.addView(txt(if (on) "Online agora" else Fb.vistoTexto(c), 13f, if (on) VERDE else SOFT, on).apply { setPadding(d(20), d(4), 0, 0) }, lp(-1, -2))
+        card.addView(txt(if (on) "Online agora" else Fb.vistoTexto(c), 13f, if (on) VERDE else SOFT, on).apply { setPadding(d(52), d(4), 0, 0) }, lp(-1, -2))
         card.addView(txt("Usou ${Fb.tempo(c.minutosUso)} no total" + if (c.criadaEm > 0) " · desde ${Fb.data(c.criadaEm)}" else "", 13f, ACC)
-            .apply { setPadding(d(20), d(2), 0, 0) }, lp(-1, -2))
+            .apply { setPadding(d(52), d(2), 0, 0) }, lp(-1, -2))
         val extra = listOf(c.aparelho, if (c.versao.isNotBlank()) "v${c.versao}" else "", if (c.vence > 0 || c.normal) textoPrazo(c) else "").filter { it.isNotBlank() }
-        if (extra.isNotEmpty()) card.addView(txt(extra.joinToString(" · "), 12f, SOFT).apply { setPadding(d(20), d(2), 0, 0) }, lp(-1, -2))
-        if (c.nota.isNotBlank()) card.addView(txt("✎ ${c.nota}", 12f, AMARELO).apply { setPadding(d(20), d(4), 0, 0) }, lp(-1, -2))
+        if (extra.isNotEmpty()) card.addView(txt(extra.joinToString(" · "), 12f, SOFT).apply { setPadding(d(52), d(2), 0, 0) }, lp(-1, -2))
+        if (c.nota.isNotBlank()) card.addView(txt("✎ ${c.nota}", 12f, AMARELO).apply { setPadding(d(52), d(4), 0, 0) }, lp(-1, -2))
+        val chip = txt("", 12f, Color.WHITE, true).apply { visibility = View.GONE; setPadding(d(52), d(6), 0, 0) }
+        card.addView(chip, lp(-1, -2))
+        if (visuais.containsKey(c.uid)) pintaVisual(c, foto, fundo, sombra, chip)
+        else if (buscandoVisual.add(c.uid)) trabalha({
+            val v = try { Fb.visual(c) } catch (_: Exception) { null }
+            v to (if (v != null && !v.semPermissao) quadroDoBanner(c.uid, v.banner) else null)
+        }) { r -> buscandoVisual.remove(c.uid); visuais[c.uid] = r; pintaVisual(c, foto, fundo, sombra, chip) }
         toque(card) { detalhe = c.uid; principal() }
         card.setOnLongClickListener { opcoesConta(c); true }
-        return card
+        return moldura
     }
 
     // ================================================================ detalhe de uma conta
@@ -378,7 +457,7 @@ class MainActivity : Activity() {
             }
             if (v.nome.isNotBlank()) { nomeApp.text = "“${v.nome}” no SoundMusic"; nomeApp.visibility = View.VISIBLE }
             if (v.liberados.isNotEmpty()) { caixaBanner.visibility = View.VISIBLE
-                caixaBanner.addView(txt("✨  Banners na lista dela: " + v.liberados.joinToString(", "), 13f, AMARELO, true).apply { setPadding(d(4), 0, 0, d(8)) }) }
+                caixaBanner.addView(txt("✨  Biblioteca de banners dela: " + v.liberados.joinToString(", "), 13f, AMARELO, true).apply { setPadding(d(4), 0, 0, d(8)) }) }
             val avRes = if (v.avatar.startsWith("sb")) resources.getIdentifier("av_${v.avatar}", "drawable", packageName).takeIf { it != 0 } else null
             val bmp = if (v.avatar == "foto" && v.foto != null) android.graphics.BitmapFactory.decodeByteArray(v.foto, 0, v.foto.size) else null
             if (avRes != null || bmp != null) {
@@ -1094,10 +1173,8 @@ class MainActivity : Activity() {
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
         if (!c.normal && c.vence <= 0) {
-            acoes += "✨  Dar o banner I Am Atomic 4K (vai pra lista dela)" to { trabalha({ Fb.salvaBanner(c, resources.openRawResource(R.raw.banner_roxo).use { it.readBytes() }, "I Am Atomic 4K") }) { e -> aviso(e ?: "Banner colocado no perfil de ${c.email} 🎬"); if (detalhe == c.uid) principal() } }
-            acoes += "🎬  Banner do perfil (escolher vídeo)" to { contaBanner = c; try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("video/*"), 91) } catch (_: Exception) { aviso("Não achei os arquivos") } }
-            acoes += "🗑  Tirar o I Am Atomic 4K da lista dela" to { trabalha({ Fb.tiraDaLista(c, "I Am Atomic 4K") }) { e -> aviso(e ?: "Tirado da lista"); if (detalhe == c.uid) principal() } }
-            acoes += "✖  Tirar o banner do perfil" to { trabalha({ Fb.salvaBanner(c, null) }) { e -> aviso(e ?: "Banner tirado"); if (detalhe == c.uid) principal() } }
+            acoes += "✨  Adicionar banner à biblioteca dela" to { escolheBannerPraDar(c) }
+            acoes += "🗑  Tirar banner da biblioteca dela" to { escolheBannerPraTirar(c) }
         }
         acoes += (if (c.ativa) "Desativar a conta" else "Reativar a conta") to {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
