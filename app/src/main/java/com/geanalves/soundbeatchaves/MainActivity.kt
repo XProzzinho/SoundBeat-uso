@@ -343,7 +343,9 @@ class MainActivity : Activity() {
         }
     }
     /** molduras animadas que o dono pode pôr em volta da foto de alguém */
-    private val MOLDURAS = listOf("Geto")
+    private val MOLDURAS = listOf("Geto", "Gelo")
+    /** imagem parada de cada moldura e o tamanho do furo (pra encaixar a foto) */
+    private val MOLDURA_IMG = mapOf("Geto" to (R.drawable.moldura_geto to 0.70f), "Gelo" to (R.drawable.moldura_gelo to 0.62f))
     private fun escolheMoldura(c: Fb.Conta) {
         val ops = MOLDURAS.map { "🖼  $it" } + "✖  Tirar a moldura"
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Moldura da foto de ${c.email}")
@@ -385,10 +387,11 @@ class MainActivity : Activity() {
         if (v == null) return
         fotoDe(v)?.let { bm -> foto.removeAllViews(); foto.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bm) }, FrameLayout.LayoutParams(-1, -1)) }
         // moldura por cima da foto (a imagem parada do fim da animação)
-        if (v.moldura == "Geto") (foto.parent as? FrameLayout)?.let { cx ->
+        MOLDURA_IMG[v.moldura]?.let { (res, diam) -> (foto.parent as? FrameLayout)?.let { cx ->
             cx.clipChildren = false; (cx.parent as? ViewGroup)?.clipChildren = false
-            cx.addView(ImageView(this).apply { setImageResource(R.drawable.moldura_geto) }, FrameLayout.LayoutParams(d(58), d(58), Gravity.CENTER))
-        }
+            val t = (40 / diam).toInt()
+            cx.addView(ImageView(this).apply { setImageResource(res); scaleType = ImageView.ScaleType.FIT_XY }, FrameLayout.LayoutParams(d(t), d(t), Gravity.CENTER))
+        } }
         if (quadro != null) { fundo.setImageBitmap(quadro); fundo.visibility = View.VISIBLE; sombra.visibility = View.VISIBLE }
         val n = v.bannerNome.ifBlank { if (v.banner != null) "vídeo dela" else "" }
         if (n.isNotBlank() || v.liberados.isNotEmpty()) {
