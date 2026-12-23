@@ -53,13 +53,15 @@ class MainActivity : Activity() {
     private var contas: List<Fb.Conta>? = null
     private var filtro = 0   // 0 todas, 1 online, 2 ativas, 3 paradas
     private var ordem = 0    // 0 online primeiro, 1 mais tempo de uso, 2 mais novas
-    private enum class Aba { CONTAS, RESUMO, RECADOS, FESTA, ANUNCIOS }
+    private enum class Aba { INICIO, SOUNDMUSIC, TV, TODOS, CLIENTES }
+    private var subClientes = 0   // 0 pessoas, 1 bares com TV
+    private var festaBox: LinearLayout? = null
     private var recados: List<Fb.Recado>? = null
-    private var aba = Aba.CONTAS
+    private var aba = Aba.INICIO
     private var detalhe: String? = null   // uid da conta aberta
     private var busca = ""
     private var naTela = false
-    private val beatplay by lazy { BeatPlay(this) { if (!isFinishing && Fb.logado && !ocupado) { if (aba == Aba.FESTA) mostraFesta() else if (aba == Aba.ANUNCIOS) antigosMudaram() } } }
+    private val beatplay by lazy { BeatPlay(this) { if (!isFinishing && Fb.logado && !ocupado) { if (aba == Aba.TV) { mostraFesta(); antigosMudaram() } } } }
 
     private val PRAZOS = listOf(30L to "30 dias", 90L to "90 dias", 100L to "100 dias", 365L to "1 ano")
 
@@ -168,8 +170,7 @@ class MainActivity : Activity() {
     private lateinit var conteudo: LinearLayout
 
     override fun onResume() { super.onResume(); naTela = true; ui.removeCallbacks(atualizaSozinho); ui.postDelayed(atualizaSozinho, 30_000)
-        if (aba == Aba.FESTA && Fb.logado) { beatplay.liga(); mostraFesta() }
-        if (aba == Aba.ANUNCIOS && Fb.logado) beatplay.liga() }
+        if (aba == Aba.TV && Fb.logado) { beatplay.liga(); mostraFesta() } }
     override fun onPause() { super.onPause(); naTela = false; ui.removeCallbacks(atualizaSozinho); beatplay.desliga() }
 
     /** a cada 30 segundos, com o painel aberto, busca as contas de novo (para o "online agora" ficar certo) */
@@ -180,7 +181,7 @@ class MainActivity : Activity() {
                 thread {
                     val (co, erro) = try { Fb.contas() } catch (_: Throwable) { null to "erro" }
                     ui.post {
-                        try { if (erro == null && co != null && naTela && !ocupado && !isFinishing) { contas = co; Aviso.conhece(this@MainActivity, co); if (aba == Aba.CONTAS || aba == Aba.RESUMO) principal() } }
+                        try { if (erro == null && co != null && naTela && !ocupado && !isFinishing) { contas = co; Aviso.conhece(this@MainActivity, co); if (aba == Aba.INICIO || (aba == Aba.CLIENTES && subClientes == 0)) principal() } }
                         catch (_: Exception) {}
                     }
                 }
@@ -205,7 +206,7 @@ class MainActivity : Activity() {
         topo.addView(roda, LinearLayout.LayoutParams(d(26), d(26)).apply { rightMargin = d(8) })
         topo.addView(pequeno("Sair", SOFT) {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Sair da conta?")
-                .setPositiveButton("Sair") { _, _ -> Fb.sair(); contas = null; gerais = null; clientes = emptyList(); cliente = null; aba = Aba.CONTAS; beatplay.desliga(); login() }
+                .setPositiveButton("Sair") { _, _ -> Fb.sair(); contas = null; gerais = null; clientes = emptyList(); cliente = null; aba = Aba.INICIO; subClientes = 0; beatplay.desliga(); login() }
                 .setNegativeButton("Cancelar", null).show()
         })
         col.addView(topo)
@@ -219,11 +220,12 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.parseColor("#1440A8")
         val abas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#0B1A4A"), Color.parseColor("#1440A8"), Color.parseColor("#1D4ED8"))) }
-        for ((a, par) in listOf(Aba.CONTAS to (R.drawable.nav_contas to "Contas"), Aba.RESUMO to (R.drawable.nav_resumo to "Resumo"), Aba.RECADOS to (R.drawable.nav_recados to "Recados"),
-                Aba.FESTA to (R.drawable.nav_festa to "Festa"), Aba.ANUNCIOS to (R.drawable.nav_anuncios to "Anúncios"))) {
+        for ((a, par) in listOf(Aba.INICIO to (R.drawable.nav_resumo to "Início"), Aba.SOUNDMUSIC to (R.drawable.nav_cel to "SoundMusic"), Aba.TV to (R.drawable.nav_tv to "TV"),
+                Aba.TODOS to (R.drawable.nav_todos to "Todos"), Aba.CLIENTES to (R.drawable.nav_contas to "Clientes"))) {
             val on = a == aba
             val cor = if (on) Color.WHITE else Color.parseColor("#A9C2F2")
             val b = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+            if (on) b.addView(View(this).apply { background = redondo(Color.WHITE, 3) }, LinearLayout.LayoutParams(d(28), d(3)).apply { bottomMargin = d(6) })
             b.addView(ImageView(this).apply { setImageResource(par.first); setColorFilter(cor) }, LinearLayout.LayoutParams(d(24), d(24)))
             b.addView(txt(par.second.uppercase(), 9.5f, cor, true).apply { letterSpacing = 0.06f; gravity = Gravity.CENTER; setPadding(0, d(4), 0, 0) })
             toque(b) { aba = a; detalhe = null; cliente = null; busca = ""; principal() }
@@ -231,15 +233,16 @@ class MainActivity : Activity() {
         }
         col.addView(abas, LinearLayout.LayoutParams(-1, d(64)))
 
-        if (aba != Aba.FESTA && aba != Aba.ANUNCIOS) beatplay.desliga()
+        if (aba != Aba.TV) { beatplay.desliga(); festaBox = null }
         when {
-            aba == Aba.FESTA && detalhe == null -> { beatplay.liga(); mostraFesta() }
-            aba == Aba.ANUNCIOS && detalhe == null -> { beatplay.liga(); if (gerais == null) carregaAnuncios() else { abaAnuncios(); antigosMudaram() } }
+            aba == Aba.TV -> { beatplay.liga(); if (gerais == null) carregaAnuncios() else { abaTv(); antigosMudaram() } }
+            aba == Aba.CLIENTES && subClientes == 1 && detalhe == null -> { if (gerais == null) carregaAnuncios() else abaBares() }
             contas == null -> carrega()
             detalhe != null -> contas!!.firstOrNull { it.uid == detalhe }?.let { telaDetalhe(it) } ?: run { detalhe = null; principal() }
-            aba == Aba.RESUMO -> abaResumo()
-            aba == Aba.RECADOS -> abaRecados()
-            else -> abaContas()
+            aba == Aba.INICIO -> abaInicio()
+            aba == Aba.SOUNDMUSIC -> abaSoundMusic()
+            aba == Aba.TODOS -> abaTodos()
+            else -> { abaClientesTopo(); abaContas() }
         }
     }
 
@@ -598,20 +601,20 @@ class MainActivity : Activity() {
             }
             conteudo.addView(card, lp(-1, -2, 14))
         }
-        grupo("PREMIUM", listOf(
+        grupo("PREMIUM · CELULAR + TV", listOf(
             Triple(iconeNivel(c), "Nível: Premium ${c.nivel}") { escolhePlano(c) },
             Triple("⏱", "Prazo: ${textoPrazo(c)}") { opcoesPrazo(c) }))
-        grupo("VISUAL DO PERFIL", listOf(
+        grupo("VISUAL DO PERFIL · NO CELULAR", listOf(
             Triple("✨", "Adicionar banner na biblioteca") { escolheBannerPraDar(c) },
             Triple("🗑", "Tirar banner da biblioteca") { escolheBannerPraTirar(c) }))
-        grupo("CONTATO", listOf(
+        grupo("CONTATO · SÓ NO PAINEL", listOf(
             Triple("✎", if (c.nota.isBlank()) "Escrever anotação" else "Mudar anotação") { pedeNota(c) },
             Triple("⧉", "Copiar e-mail") { copia(c.email) },
             Triple("✉", "Mandar e-mail") {
                 try { startActivity(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + c.email)).putExtra(Intent.EXTRA_SUBJECT, "SoundMusic")) }
                 catch (_: Exception) { aviso("Nenhum app de e-mail encontrado") }
             }))
-        grupo("CONTA", listOf(Triple(if (c.ativa) "⛔" else "✓", if (c.ativa) "Desativar a conta" else "Reativar a conta") { confirmaAtivar(c) }), perigo = c.ativa)
+        grupo("CONTA · CELULAR + TV", listOf(Triple(if (c.ativa) "⛔" else "✓", if (c.ativa) "Desativar a conta" else "Reativar a conta") { confirmaAtivar(c) }), perigo = c.ativa)
     }
 
     // ================================================================ recados (sugestões e problemas)
@@ -643,7 +646,7 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("$ic  $nomeTipo")
                     .setItems(ops) { _, i ->
                         when (i) {
-                            0 -> { aba = Aba.CONTAS; detalhe = r.uid; principal() }
+                            0 -> { aba = Aba.CLIENTES; subClientes = 0; detalhe = r.uid; principal() }
                             1 -> { (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("recado", r.texto)); aviso("Texto copiado") }
                             else -> trabalha({ Fb.apagaRecado(r.id) }) { e -> if (e != null) aviso(e) else { recados = recados?.filter { it.id != r.id }; principal() } }
                         }
@@ -704,11 +707,12 @@ class MainActivity : Activity() {
 
     // ================================================================ festa (estilo na TV, pelo BeatPlay deste celular)
     private fun mostraFesta() {
-        if (!::conteudo.isInitialized) return
-        conteudo.removeAllViews()
-        conteudo.addView(titulo("ESTILO DA FESTA NA TV"))
-        fun recado(s: String, cor: Int = SOFT) = conteudo.addView(txt(s, 14f, cor).apply { setPadding(d(4), d(4), d(4), d(14)) }, lp(-1, -2))
-        fun baixar(s: String) = conteudo.addView(botao(s) {
+        val alvo = festaBox ?: return
+        if (alvo.parent == null) return
+        alvo.removeAllViews()
+        alvo.addView(titulo("ESTILO DA FESTA NA TV"))
+        fun recado(s: String, cor: Int = SOFT) = alvo.addView(txt(s, 14f, cor).apply { setPadding(d(4), d(4), d(4), d(14)) }, lp(-1, -2))
+        fun baixar(s: String) = alvo.addView(botao(s) {
             try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/XProzzinho/SoundBeat/releases/latest/download/SoundBeat.apk"))) }
             catch (_: Exception) { aviso("Nenhum navegador encontrado") }
         }, lp(-1, -2))
@@ -731,7 +735,7 @@ class MainActivity : Activity() {
                     card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
                     if (marcado) card.addView(txt("Na TV", 12f, ACC, true).apply { setPadding(d(10), 0, 0, 0) })
                     toque(card) { if (!marcado && !beatplay.escolhe(e.chave)) aviso("O SoundMusic não respondeu. Tenta de novo.") }
-                    conteudo.addView(card, lp(-1, -2, 8))
+                    alvo.addView(card, lp(-1, -2, 8))
                 }
             }
         }
@@ -759,7 +763,7 @@ class MainActivity : Activity() {
             }
             r
         }) { (g, cl, erro) ->
-            if (aba != Aba.ANUNCIOS) { if (g != null) { gerais = g; clientes = cl }; return@trabalha }
+            if (aba != Aba.TV && !(aba == Aba.CLIENTES && subClientes == 1)) { if (g != null) { gerais = g; clientes = cl }; return@trabalha }
             if (g == null) {
                 if (!Fb.logado) { login(); aviso(erro ?: "Entre de novo."); return@trabalha }
                 conteudo.removeAllViews()
@@ -941,9 +945,6 @@ class MainActivity : Activity() {
 
     private fun abaAnuncios() {
         val g = gerais ?: return
-        val aberto = cliente?.let { id -> clientes.firstOrNull { it.id == id } }
-        if (aberto != null) { telaCliente(aberto, g); return }
-        cliente = null
         secaoDivulga()
         conteudo.addView(titulo("TELA CHEIA"))
         paragrafo("Por uns 8 segundos, a cada troca de música. Um anúncio novo passa em todos os clientes; toque em \"Onde passa\" pra escolher.")
@@ -960,7 +961,16 @@ class MainActivity : Activity() {
                 "Ele sai do SoundMusic deste celular.", { if (!beatplay.ligaAnuncio(a.id, !a.ativo)) semBeatPlay() }, { if (!beatplay.tiraAnuncio(a.id)) semBeatPlay() })
         }
 
-        conteudo.addView(titulo("CLIENTES (${clientes.size})"))
+    }
+
+    /** Clientes › Bares com TV: cada SoundMusic que manda música pra TV, com o código dele */
+    private fun abaBares() {
+        val g = gerais ?: return
+        val aberto = cliente?.let { id -> clientes.firstOrNull { it.id == id } }
+        if (aberto != null) { telaCliente(aberto, g); return }
+        cliente = null
+        abaClientesTopo()
+        conteudo.addView(titulo("BARES COM TV (${clientes.size})"))
         paragrafo(if (clientes.isEmpty()) "Quem tiver o SoundMusic novo aparece aqui sozinho quando abrir o app."
             else "Toque num cliente pra dar o nome, escolher o que passa nele e pôr anúncios só dele. O código é o mesmo que aparece no SoundMusic dele, em Configurações.")
         if (clientes.isEmpty()) return
@@ -1057,7 +1067,7 @@ class MainActivity : Activity() {
         val tem = if (ge == null) 0 else if (alvo == null) ge.divididos(canto).size else clientes.firstOrNull { it.id == alvo }?.proprios(canto, ge)?.size ?: 0
         val cabem = (MAX_ANUNCIOS - tem).coerceAtLeast(0)
         if (todas.size > cabem) aviso("Cabem no máximo $MAX_ANUNCIOS anúncios")
-        aba = Aba.ANUNCIOS; detalhe = null; cliente = alvo
+        if (alvo != null) { aba = Aba.CLIENTES; subClientes = 1 } else aba = Aba.TV; detalhe = null; cliente = alvo
         trabalha({
             var erro: String? = null
             for (u in todas.take(cabem)) {   // uma por vez: cada envio fica pequeno
@@ -1091,7 +1101,7 @@ class MainActivity : Activity() {
     } catch (_: Throwable) { null }
 
     // ================================================================ resumo
-    private fun abaResumo() {
+    private fun abaResumo(partes: Set<String>) {
         val todas = contas ?: return
         val hoje = Fb.inicioDoDia()
         val novasHoje = todas.count { it.criadaEm >= hoje }
@@ -1114,7 +1124,7 @@ class MainActivity : Activity() {
                 conteudo.addView(r, lp(-1, -2, 8))
             }
         }
-        grade(listOf(
+        if ("numeros" in partes) grade(listOf(
             Triple(todas.size.toString(), "contas no total", INK),
             Triple(online.toString(), "online agora", VERDE),
             Triple(usaramHoje.toString(), "usaram hoje", ACC),
@@ -1134,14 +1144,17 @@ class MainActivity : Activity() {
                 r.addView(txt("${i + 1}", 14f, ACC, true), LinearLayout.LayoutParams(d(24), -2))
                 r.addView(txt(c.email.ifBlank { c.uid }, 14f, INK, true).apply { isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
                 r.addView(txt(texto(c), 12f, SOFT))
-                toque(r) { aba = Aba.CONTAS; detalhe = c.uid; principal() }
+                toque(r) { aba = Aba.CLIENTES; subClientes = 0; detalhe = c.uid; principal() }
                 card.addView(r)
             }
             conteudo.addView(card, lp(-1, -2, 4))
         }
+        if ("listas" in partes) {
         lista("QUEM MAIS USA", todas.filter { it.minutosUso > 0 }.sortedByDescending { it.minutosUso }.take(5)) { Fb.tempo(it.minutosUso) }
         lista("CONTAS NOVAS", todas.sortedByDescending { it.criadaEm }.take(5)) { if (it.criadaEm > 0) Fb.data(it.criadaEm) else "" }
         lista("ONLINE AGORA", todas.filter { Fb.online(it) }.take(10)) { it.aparelho }
+        }
+        if ("versoes" in partes) {
 
         // versões do app em uso
         conteudo.addView(titulo("VERSÕES DO APP EM USO"))
@@ -1149,8 +1162,10 @@ class MainActivity : Activity() {
         conteudo.addView(txt(if (versoes.isEmpty()) "Ainda sem dados." else versoes.joinToString("   ") { "v${it.key}: ${it.value}" }, 13f, INK).apply {
             background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12))
         }, lp(-1, -2, 4))
+        }
 
-        // configurações do SoundMusic: liga e desliga recursos pra todo mundo
+        // (as chaves de karaokê e modo bar agora ficam grandes: chavesRecursos)
+        if ("config" in partes) {
         conteudo.addView(titulo("CONFIGURAÇÕES DO SOUNDMUSIC"))
         val cfg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(12), d(12)) }
         cfg.addView(txt("Desligado, o recurso fica cinza no SoundMusic de todo mundo e ninguém usa. Muda em até 1 minuto.", 12f, SOFT).apply { maxLines = 3 })
@@ -1178,9 +1193,11 @@ class MainActivity : Activity() {
                 linha("🍻 Modo bar", "Clientes pedem música pelo QR da TV", "modoBar", r.second)
             } catch (_: Exception) {} }
         }
+        }
 
         // versão mínima: quem estiver numa versão mais velha tem que atualizar
-        conteudo.addView(titulo("VERSÃO MÍNIMA DO SOUNDBEAT"))
+        if ("minima" in partes) {
+        conteudo.addView(titulo("VERSÃO MÍNIMA DO SOUNDMUSIC"))
         val vm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
         vm.addView(txt("Quem estiver numa versão mais velha vê \"Aplicativo desatualizado\" e precisa atualizar pra usar.", 12f, SOFT).apply { maxLines = 3 })
         val vmTxt = txt("Carregando…", 14f, INK, true).apply { setPadding(0, d(10), 0, d(4)); maxLines = 4 }
@@ -1203,7 +1220,9 @@ class MainActivity : Activity() {
             } catch (_: Exception) {} }
         }
 
+        }
         // mensagem para todo mundo que usa o SoundBeat
+        if ("mensagem" in partes) {
         conteudo.addView(titulo("MENSAGEM PARA TODOS"))
         val msg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }
         val atual = txt("Carregando…", 13f, SOFT)
@@ -1228,8 +1247,10 @@ class MainActivity : Activity() {
             }
         }
 
+        }
         // aviso de conta nova
-        conteudo.addView(titulo("AVISOS"))
+        if ("avisos" in partes) {
+        conteudo.addView(titulo("SÓ PARA VOCÊ"))
         val ligado = Aviso.ligado(this)
         conteudo.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(12), d(12))
@@ -1239,6 +1260,194 @@ class MainActivity : Activity() {
             addView(t, LinearLayout.LayoutParams(0, -2, 1f))
             addView(pilula(if (ligado) "Ligado" else "Desligado", ligado) { Aviso.muda(this@MainActivity, !ligado); principal() })
         }, lp(-1, -2, 4))
+        }
+    }
+
+    // ================================================================ painel novo: Início, SoundMusic, TV, Todos, Clientes
+
+    /** onde a mudança vale: no celular, na TV, nos dois ou só aqui no painel */
+    private enum class Onde(val texto: String, val cor: String, val fundo: String) {
+        CEL("NO CELULAR", "#7DD3FC", "#0F2A4A"), TV("NA TV", "#FCD34D", "#3A2C08"),
+        TODOS("CELULAR + TV", "#86EFAC", "#0E2E1C"), PAINEL("SÓ NO PAINEL", "#D4D4CF", "#2A2A2A")
+    }
+    private fun selo(o: Onde) = txt(o.texto, 10.5f, Color.parseColor(o.cor), true).apply {
+        letterSpacing = 0.08f; background = redondo(Color.parseColor(o.fundo), 99); setPadding(d(9), d(4), d(9), d(4))
+    }
+    private fun embrulha(v: View) = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(v) }
+
+    /** cabeçalho grande de cada aba, em azul degradê, com o ícone e onde a mudança vale */
+    private fun heroi(nome: String, sub: String, icone: Int, onde: Onde?) {
+        val h = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(d(18), d(20), d(18), d(20))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#0B1A4A"), Color.parseColor("#1440A8"), Color.parseColor("#1D4ED8"))).apply { cornerRadius = d(22).toFloat() }
+        }
+        val l = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        l.addView(FrameLayout(this).apply {
+            background = redondo(Color.argb(36, 255, 255, 255), 16)
+            addView(ImageView(this@MainActivity).apply { setImageResource(icone); setColorFilter(Color.WHITE) }, FrameLayout.LayoutParams(d(28), d(28), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(d(52), d(52)).apply { rightMargin = d(14) })
+        l.addView(txt(nome.uppercase(), 28f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+        h.addView(l)
+        h.addView(txt(sub, 14f, Color.parseColor("#DCE8FF")).apply { setPadding(0, d(12), 0, 0) })
+        if (onde != null) h.addView(embrulha(selo(onde)), lp(-2, -2).apply { topMargin = d(12) })
+        conteudo.addView(h, lp(-1, -2, 6))
+    }
+    /** título de seção com o selo de onde vale do lado */
+    private fun tituloOnde(s: String, onde: Onde?) {
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(8), 0, 0) }
+        r.addView(titulo(s), LinearLayout.LayoutParams(0, -2, 1f))
+        if (onde != null) r.addView(selo(onde))
+        conteudo.addView(r)
+    }
+
+    /** chaves grandes de karaokê e modo bar: ligam ou desligam pra todo mundo */
+    private fun chavesRecursos(quais: List<String>) {
+        val caixa = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        caixa.addView(txt("Carregando…", 13f, SOFT).apply { setPadding(d(4), d(10), 0, d(10)) })
+        conteudo.addView(caixa, lp(-1, -2, 4))
+        thread {
+            val r = try { Fb.recursos() } catch (_: Throwable) { null }
+            ui.post { try {
+                caixa.removeAllViews()
+                if (r == null) { caixa.addView(txt("Não deu pra ler agora. Confere a internet.", 13f, SOFT).apply { setPadding(d(4), d(10), 0, d(10)) }); return@post }
+                for (q in quais) {
+                    val v = if (q == "karaoke") chaveGrande("Karaokê na TV", R.drawable.ic_mic, "karaoke", r.first,
+                            "No SoundMusic: o karaokê fica liberado. Desligado, fica cinza e ninguém usa.", "Na TV: letra grande na tela, na aba SoundMusic TV.")
+                        else chaveGrande("Modo bar", R.drawable.ic_copo, "modoBar", r.second,
+                            "No SoundMusic: aparece nas Configurações pra ligar.", "Na TV: mostra o QR pros clientes do bar pedirem música.")
+                    caixa.addView(v, lp(-1, -2, 10))
+                }
+            } catch (_: Exception) {} }
+        }
+    }
+    private fun chaveGrande(nome: String, icone: Int, campo: String, ligado: Boolean, noCel: String, naTv: String): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(d(16), d(16), d(16), d(16))
+            background = redondo(CARD, 20, 2, if (ligado) ACC else Color.parseColor("#26324D"))
+        }
+        val l1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        l1.addView(FrameLayout(this).apply {
+            background = redondo(Color.parseColor("#172554"), 14)
+            addView(ImageView(this@MainActivity).apply { setImageResource(icone); setColorFilter(AZUL) }, FrameLayout.LayoutParams(d(26), d(26), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(d(48), d(48)).apply { rightMargin = d(12) })
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        t.addView(txt(nome.uppercase(), 18f, INK, true))
+        t.addView(txt("Toque pra ligar ou desligar", 12.5f, SOFT))
+        l1.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        // o interruptor
+        val sw = FrameLayout(this).apply { background = if (ligado) degrade() else redondo(Color.parseColor("#2A2A2A"), 99, 1, Color.parseColor("#26324D")) }
+        sw.addView(View(this).apply { background = redondo(if (ligado) Color.WHITE else SOFT, 99) },
+            FrameLayout.LayoutParams(d(28), d(28), (if (ligado) Gravity.END else Gravity.START) or Gravity.CENTER_VERTICAL).apply { leftMargin = d(4); rightMargin = d(4) })
+        l1.addView(sw, LinearLayout.LayoutParams(d(64), d(36)))
+        card.addView(l1)
+        card.addView(embrulha(txt(if (ligado) "●  LIGADO PARA TODOS" else "●  DESLIGADO PARA TODOS", 12f, if (ligado) VERDE else ERRO, true).apply {
+            letterSpacing = 0.08f; background = redondo(Color.parseColor(if (ligado) "#0E2E1C" else "#3B1220"), 99); setPadding(d(12), d(6), d(12), d(6))
+        }), lp(-2, -2).apply { topMargin = d(12) })
+        fun efeito(ic: Int, cor: Int, s: String) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, d(8), 0, 0)
+            addView(ImageView(this@MainActivity).apply { setImageResource(ic); setColorFilter(cor) }, LinearLayout.LayoutParams(d(18), d(18)).apply { rightMargin = d(8); topMargin = d(1) })
+            addView(txt(s, 13f, SOFT), LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        card.addView(efeito(R.drawable.nav_cel, AZUL, noCel))
+        card.addView(efeito(R.drawable.nav_tv, AMARELO, naTv))
+        card.addView(txt("Muda no app de todo mundo em até 1 minuto.", 12f, SOFT).apply { setPadding(0, d(10), 0, 0) })
+        toque(card) {
+            trabalha({ Fb.mudaRecurso(campo, !ligado) }) { e -> if (e != null) aviso(e) else { aviso(if (ligado) "$nome desligado pra todos" else "$nome ligado pra todos"); principal() } }
+        }
+        return card
+    }
+
+    /** um cartão do mapa do Início: leva pra aba */
+    private fun cartaoMapa(nome: String, sub: String, icone: Int, onde: Onde, vai: Aba): View {
+        val c = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(d(14), d(14), d(14), d(14)); background = redondo(CARD, 16, 1, Color.parseColor("#26324D")) }
+        c.addView(FrameLayout(this).apply {
+            background = degrade(14)
+            addView(ImageView(this@MainActivity).apply { setImageResource(icone); setColorFilter(Color.WHITE) }, FrameLayout.LayoutParams(d(24), d(24), Gravity.CENTER))
+        }, LinearLayout.LayoutParams(d(46), d(46)).apply { rightMargin = d(12) })
+        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        t.addView(txt(nome.uppercase(), 16f, INK, true))
+        t.addView(txt(sub, 12.5f, SOFT).apply { setPadding(0, d(3), 0, d(6)) })
+        t.addView(embrulha(selo(onde)))
+        c.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+        c.addView(txt("›", 24f, ACC, true).apply { setPadding(d(8), 0, 0, 0) })
+        toque(c) { aba = vai; detalhe = null; cliente = null; busca = ""; subClientes = 0; principal() }
+        return c
+    }
+
+    private fun abaInicio() {
+        heroi("Início", "As chaves rápidas, o mapa do painel e o resumo de quem usa.", R.drawable.nav_resumo, null)
+        tituloOnde("CONTROLE RÁPIDO", Onde.TODOS)
+        chavesRecursos(listOf("karaoke", "modoBar"))
+        tituloOnde("MAPA DO PAINEL", null)
+        conteudo.addView(cartaoMapa("SoundMusic", "Mensagem para todos, versão mínima e recados", R.drawable.nav_cel, Onde.CEL, Aba.SOUNDMUSIC), lp(-1, -2, 8))
+        conteudo.addView(cartaoMapa("SoundMusic TV", "Karaokê, estilo da festa, anúncios e QR Code", R.drawable.nav_tv, Onde.TV, Aba.TV), lp(-1, -2, 8))
+        conteudo.addView(cartaoMapa("Todos os apps", "Modo bar, nível Premium e desativar conta", R.drawable.nav_todos, Onde.TODOS, Aba.TODOS), lp(-1, -2, 8))
+        conteudo.addView(cartaoMapa("Clientes", "Pessoas com conta e bares com TV", R.drawable.nav_contas, Onde.PAINEL, Aba.CLIENTES), lp(-1, -2, 8))
+        tituloOnde("RESUMO", Onde.PAINEL)
+        abaResumo(setOf("numeros", "listas", "versoes", "avisos"))
+    }
+
+    private fun abaSoundMusic() {
+        heroi("SoundMusic", "Tudo aqui muda só no app de música do celular. A TV não muda.", R.drawable.nav_cel, Onde.CEL)
+        abaResumo(setOf("mensagem", "minima"))
+        abaRecados()
+    }
+
+    private fun abaTv() {
+        heroi("SoundMusic TV", "Tudo aqui muda o que aparece na tela da TV. Chega à TV pelo SoundMusic de quem está transmitindo.", R.drawable.nav_tv, Onde.TV)
+        tituloOnde("KARAOKÊ NA TV", Onde.TV)
+        chavesRecursos(listOf("karaoke"))
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        conteudo.addView(box, lp(-1, -2, 6))
+        festaBox = box
+        mostraFesta()
+        abaAnuncios()
+    }
+
+    private fun abaTodos() {
+        heroi("Todos os apps", "Aqui fica o que muda no celular e na TV ao mesmo tempo.", R.drawable.nav_todos, Onde.TODOS)
+        tituloOnde("MODO BAR", Onde.TODOS)
+        chavesRecursos(listOf("modoBar"))
+        tituloOnde("NÍVEL PREMIUM", Onde.TODOS)
+        val tab = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 16); setPadding(d(14), d(8), d(14), d(12)) }
+        fun linhaTab(a: String, b: String, c: String, corA: Int, corC: Int, cab: Boolean = false) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, d(9), 0, d(9)) }
+            val tam = if (cab) 11f else 13f
+            r.addView(txt(a, tam, corA, true), LinearLayout.LayoutParams(0, -2, 1.1f))
+            r.addView(txt(b, tam, if (cab) SOFT else INK, cab), LinearLayout.LayoutParams(0, -2, 1.3f))
+            r.addView(txt(c, tam, corC, true), LinearLayout.LayoutParams(0, -2, 0.6f))
+            if (!cab) tab.addView(View(this).apply { setBackgroundColor(Color.parseColor("#232B3D")) }, LinearLayout.LayoutParams(-1, 1))
+            tab.addView(r)
+        }
+        linhaTab("NÍVEL", "NO CELULAR", "NA TV", SOFT, SOFT, true)
+        linhaTab("PRATA", "Acesso normal", "Não", Color.parseColor("#C9CDD3"), SOFT)
+        linhaTab("OURO", "Tudo", "Não", Color.parseColor("#E9BC55"), SOFT)
+        linhaTab("DIAMANTE", "Tudo", "Sim", AZUL, VERDE)
+        linhaTab("SEM PREMIUM", "Sem selo, pula só 5 músicas", "Não", SOFT, SOFT)
+        tab.addView(txt("O selo escrito PREMIUM muda de cor com o nível. O nível e o prazo você muda na página de cada pessoa, em Clientes.", 12.5f, SOFT).apply { setPadding(0, d(8), 0, 0) })
+        conteudo.addView(tab, lp(-1, -2, 4))
+        tituloOnde("DESATIVAR UMA CONTA", Onde.TODOS)
+        val dz = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 16); setPadding(d(14), d(6), d(14), d(12)) }
+        fun efeito(ic: Int, cor: Int, s: String) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, d(8), 0, 0)
+            addView(ImageView(this@MainActivity).apply { setImageResource(ic); setColorFilter(cor) }, LinearLayout.LayoutParams(d(20), d(20)).apply { rightMargin = d(10) })
+            addView(txt(s, 13f, INK), LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        dz.addView(efeito(R.drawable.nav_cel, AZUL, "A pessoa sai do SoundMusic em até 15 minutos, com internet."))
+        dz.addView(efeito(R.drawable.nav_tv, AMARELO, "Sem o SoundMusic, ela não manda mais música pra TV."))
+        dz.addView(embrulha(pequeno("Abrir Clientes  ›") { aba = Aba.CLIENTES; subClientes = 0; detalhe = null; principal() }), lp(-2, -2).apply { topMargin = d(12) })
+        conteudo.addView(dz, lp(-1, -2, 4))
+    }
+
+    /** topo da aba Clientes: cabeçalho e a escolha entre pessoas e bares */
+    private fun abaClientesTopo() {
+        heroi("Clientes", "Quem usa os seus apps, em duas listas. Toque em alguém pra abrir a página dele.", R.drawable.nav_contas, null)
+        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, d(8), 0, d(6)) }
+        val np = contas?.size; val nb = if (gerais != null) clientes.size else null
+        r.addView(pilula("Pessoas" + (np?.let { " ($it)" } ?: ""), subClientes == 0) { subClientes = 0; cliente = null; busca = ""; principal() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
+        r.addView(pilula("Bares com TV" + (nb?.let { " ($it)" } ?: ""), subClientes == 1) { subClientes = 1; cliente = null; busca = ""; principal() }, LinearLayout.LayoutParams(0, -2, 1f))
+        conteudo.addView(r, lp(-1, -2, 8))
+        if (subClientes == 0) tituloOnde("PESSOAS COM CONTA NO SOUNDMUSIC", null)
     }
 
     private fun confirmaVersao(n: Int) {
