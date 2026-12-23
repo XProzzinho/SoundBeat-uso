@@ -22,8 +22,9 @@ import kotlin.concurrent.thread
 class Aviso : JobService() {
     override fun onStartJob(p: JobParameters?): Boolean {
         thread {
-            try { confere(applicationContext) } catch (_: Exception) {}
-            jobFinished(p, false)
+            // roda com o painel fechado: nenhum erro aqui pode derrubar o app
+            try { confere(applicationContext) } catch (_: Throwable) {}
+            try { jobFinished(p, false) } catch (_: Throwable) {}
         }
         return true
     }
