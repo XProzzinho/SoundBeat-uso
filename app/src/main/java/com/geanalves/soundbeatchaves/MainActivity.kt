@@ -353,9 +353,9 @@ class MainActivity : Activity() {
         }
     }
     /** molduras animadas que o dono pode pôr em volta da foto de alguém */
-    private val MOLDURAS = listOf("Geto", "Gelo")
+    private val MOLDURAS = listOf("Geto", "Gelo", "Naruto")
     /** imagem parada de cada moldura e o tamanho do furo (pra encaixar a foto) */
-    private val MOLDURA_IMG = mapOf("Geto" to (R.drawable.moldura_geto to 0.70f), "Gelo" to (R.drawable.moldura_gelo to 0.62f))
+    private val MOLDURA_IMG = mapOf("Geto" to (R.drawable.moldura_geto to 0.70f), "Gelo" to (R.drawable.moldura_gelo to 0.62f), "Naruto" to (R.drawable.moldura_naruto to 0.46f))
     private fun escolheMoldura(c: Fb.Conta) {
         val ops = MOLDURAS.map { "🖼  $it" } + "✖  Tirar a moldura"
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Moldura da foto de ${c.email}")
