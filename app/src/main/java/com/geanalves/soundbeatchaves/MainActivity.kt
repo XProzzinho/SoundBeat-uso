@@ -1150,6 +1150,35 @@ class MainActivity : Activity() {
             background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12))
         }, lp(-1, -2, 4))
 
+        // configurações do SoundMusic: liga e desliga recursos pra todo mundo
+        conteudo.addView(titulo("CONFIGURAÇÕES DO SOUNDMUSIC"))
+        val cfg = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(12), d(12)) }
+        cfg.addView(txt("Desligado, o recurso fica cinza no SoundMusic de todo mundo e ninguém usa. Muda em até 1 minuto.", 12f, SOFT).apply { maxLines = 3 })
+        val cfgLinhas = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cfgLinhas.addView(txt("Carregando…", 13f, SOFT).apply { setPadding(0, d(10), 0, d(4)) })
+        cfg.addView(cfgLinhas)
+        conteudo.addView(cfg, lp(-1, -2, 4))
+        thread {
+            val r = try { Fb.recursos() } catch (_: Throwable) { null }
+            ui.post { try {
+                cfgLinhas.removeAllViews()
+                if (r == null) { cfgLinhas.addView(txt("Não deu pra ler agora. Confere a internet.", 13f, SOFT).apply { setPadding(0, d(10), 0, d(4)) }); return@post }
+                fun linha(nome: String, sub: String, campo: String, on: Boolean) {
+                    cfgLinhas.addView(LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, d(12), 0, d(4))
+                        val t = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+                        t.addView(txt(nome, 14f, INK, true)); t.addView(txt(sub, 12f, SOFT))
+                        addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(pilula(if (on) "Ligado" else "Desligado", on) {
+                            trabalha({ Fb.mudaRecurso(campo, !on) }) { e -> if (e != null) aviso(e) else { aviso(if (on) "$nome desligado pra todos" else "$nome ligado pra todos"); principal() } }
+                        })
+                    })
+                }
+                linha("🎤 Karaokê na TV", "Letra grande na TV, na aba SoundMusic TV", "karaoke", r.first)
+                linha("🍻 Modo bar", "Clientes pedem música pelo QR da TV", "modoBar", r.second)
+            } catch (_: Exception) {} }
+        }
+
         // versão mínima: quem estiver numa versão mais velha tem que atualizar
         conteudo.addView(titulo("VERSÃO MÍNIMA DO SOUNDBEAT"))
         val vm = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = redondo(CARD, 14); setPadding(d(16), d(12), d(16), d(12)) }

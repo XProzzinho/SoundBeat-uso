@@ -52,7 +52,9 @@ jobs:
       - name: Renomear APK
         run: cp app/build/outputs/apk/release/app-release.apk SoundBeatChaves.apk
 
+      # o espaço de artefatos do GitHub pode encher: aí só o APK de teste não sai, a publicação continua
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: SoundBeatChaves
           path: SoundBeatChaves.apk

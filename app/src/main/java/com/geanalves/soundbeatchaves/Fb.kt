@@ -246,6 +246,18 @@ object Fb {
         .put("update", JSONObject().put("name", "$DOCS/config/app").put("fields", JSONObject().put("versaoMinima", n(n.toLong())).put("por", s(email))))
         .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put("versaoMinima").put("por")))
         .put("updateTransforms", JSONArray().put(hora("mudouEm"))))).second
+    // ================================================================ configurações do SoundMusic (liga e desliga recursos pra todo mundo)
+    /** karaokê e modo bar ligados pra todos? (config/recursos; sem o documento = os dois desligados). null = não deu para ler */
+    fun recursos(): Pair<Boolean, Boolean>? {
+        val t = token() ?: return null
+        val (cod, j) = req("GET", "$BASE/config/recursos", null, t)
+        return when (cod) { 200 -> (bool(j, "karaoke") ?: false) to (bool(j, "modoBar") ?: false); 404 -> false to false; else -> null }
+    }
+    /** liga ou desliga um recurso do SoundMusic pra todos ("karaoke" ou "modoBar") */
+    fun mudaRecurso(campo: String, ligado: Boolean): String? = commit(JSONArray().put(JSONObject()
+        .put("update", JSONObject().put("name", "$DOCS/config/recursos").put("fields", JSONObject().put(campo, b(ligado)).put("por", s(email))))
+        .put("updateMask", JSONObject().put("fieldPaths", JSONArray().put(campo).put("por")))
+        .put("updateTransforms", JSONArray().put(hora("mudouEm"))))).second
     /** a versão mais nova do SoundBeat publicada no GitHub (ex.: 68), ou 0 */
     fun ultimaVersaoPublicada(): Int = try {
         val c = URL("https://api.github.com/repos/XProzzinho/SoundBeat/releases/latest").openConnection() as HttpURLConnection
