@@ -125,7 +125,16 @@ class MainActivity : Activity() {
     /** roda f fora da tela e depois chama pronto com o resultado */
     private fun <T> trabalha(f: () -> T, pronto: (T) -> Unit) {
         ocupado = true; roda?.visibility = View.VISIBLE; botaoLogin?.espera(true); esconde()
-        thread { val r = f(); ui.post { ocupado = false; roda?.visibility = View.GONE; botaoLogin?.espera(false); if (!isFinishing) pronto(r) } }
+        // nenhum erro aqui fecha o painel: se der problema, só avisa e a tela continua
+        thread {
+            val r = runCatching { f() }
+            ui.post {
+                ocupado = false; roda?.visibility = View.GONE; botaoLogin?.espera(false)
+                if (isFinishing) return@post
+                r.onSuccess { v -> try { pronto(v) } catch (_: Exception) { aviso("Algo deu errado nessa tela. Tenta de novo.") } }
+                    .onFailure { aviso("Algo deu errado. Tenta de novo.") }
+            }
+        }
     }
 
     // ================================================================ entrar
@@ -169,8 +178,11 @@ class MainActivity : Activity() {
             if (!naTela) return
             if (Fb.logado && !ocupado && ::conteudo.isInitialized && contas != null) {
                 thread {
-                    val (co, erro) = Fb.contas()
-                    ui.post { if (erro == null && co != null && naTela && !ocupado) { contas = co; Aviso.conhece(this@MainActivity, co); if (aba == Aba.CONTAS || aba == Aba.RESUMO) principal() } }
+                    val (co, erro) = try { Fb.contas() } catch (_: Throwable) { null to "erro" }
+                    ui.post {
+                        try { if (erro == null && co != null && naTela && !ocupado && !isFinishing) { contas = co; Aviso.conhece(this@MainActivity, co); if (aba == Aba.CONTAS || aba == Aba.RESUMO) principal() } }
+                        catch (_: Exception) {}
+                    }
                 }
             }
             ui.postDelayed(this, 30_000)
@@ -1149,8 +1161,8 @@ class MainActivity : Activity() {
         vm.addView(vmBts)
         conteudo.addView(vm, lp(-1, -2, 4))
         thread {
-            val min = Fb.versaoMinima(); val ultima = Fb.ultimaVersaoPublicada()
-            ui.post {
+            val (min, ultima) = try { Fb.versaoMinima() to Fb.ultimaVersaoPublicada() } catch (_: Throwable) { null to 0 }
+            ui.post { try {
                 if (min == null) { vmTxt.text = "Não deu pra ler agora."; vmSub.text = "Confere a internet e se as regras novas (bloco config) foram coladas no Firebase."; return@post }
                 vmTxt.text = if (min <= 0) "Sem versão mínima: qualquer versão funciona" else "Versão mínima: 1.$min"
                 val velhas = todas.filter { it.versao.isNotBlank() && Fb.numeroVersao(it.versao) in 1 until min }.size
@@ -1159,7 +1171,7 @@ class MainActivity : Activity() {
                 if (ultima > 0 && ultima != min) vmBts.addView(pilula("Exigir a 1.$ultima", true) { confirmaVersao(ultima) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
                 vmBts.addView(pilula("Outro número", false) { pedeVersao(min) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = d(8) })
                 if (min > 0) vmBts.addView(pilula("Desligar", false) { confirmaVersao(0) }, LinearLayout.LayoutParams(0, -2, 1f))
-            }
+            } catch (_: Exception) {} }
         }
 
         // mensagem para todo mundo que usa o SoundBeat
@@ -1180,7 +1192,7 @@ class MainActivity : Activity() {
         msg.addView(bts)
         conteudo.addView(msg, lp(-1, -2, 4))
         thread {
-            val a = Fb.aviso()
+            val a = try { Fb.aviso() } catch (_: Throwable) { null }
             ui.post {
                 if (a == null) { atual.text = "Nenhuma mensagem no ar agora."; apaga.visibility = View.GONE }
                 else { atual.text = "No ar desde ${Fb.dataHora(a.second)}:\n“${a.first}”"; atual.setTextColor(INK); atual.maxLines = 8 }
