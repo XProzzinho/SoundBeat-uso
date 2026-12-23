@@ -352,18 +352,6 @@ class MainActivity : Activity() {
                 }.show()
         }
     }
-    /** molduras animadas que o dono pode pôr em volta da foto de alguém */
-    private val MOLDURAS = listOf("Geto", "Gelo", "Naruto", "Trevo", "Raio")
-    /** imagem parada de cada moldura e o tamanho do furo (pra encaixar a foto) */
-    private val MOLDURA_IMG = mapOf("Geto" to (R.drawable.moldura_geto to 0.70f), "Gelo" to (R.drawable.moldura_gelo to 0.62f), "Naruto" to (R.drawable.moldura_naruto to 0.46f), "Trevo" to (R.drawable.moldura_trevo to 0.35f), "Raio" to (R.drawable.moldura_raio to 0.37f))
-    private fun escolheMoldura(c: Fb.Conta) {
-        val ops = MOLDURAS.map { "🖼  $it" } + "✖  Tirar a moldura"
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Moldura da foto de ${c.email}")
-            .setItems(ops.toTypedArray()) { _, i ->
-                val nome = if (i < MOLDURAS.size) MOLDURAS[i] else ""
-                trabalha({ Fb.poeMoldura(c, nome) }) { e -> aviso(e ?: if (nome.isBlank()) "Moldura tirada" else "Moldura “$nome” colocada 🖼"); visuais.remove(c.uid); principal() }
-            }.show()
-    }
 
     private fun escolheBannerPraTirar(c: Fb.Conta) {
         trabalha({ try { Fb.liberados(c) } catch (_: Exception) { emptyList() } }) { tem ->
@@ -396,19 +384,12 @@ class MainActivity : Activity() {
         val (v, quadro) = visuais[c.uid] ?: return
         if (v == null) return
         fotoDe(v)?.let { bm -> foto.removeAllViews(); foto.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bm) }, FrameLayout.LayoutParams(-1, -1)) }
-        // moldura por cima da foto (a imagem parada do fim da animação)
-        MOLDURA_IMG[v.moldura]?.let { (res, diam) -> (foto.parent as? FrameLayout)?.let { cx ->
-            cx.clipChildren = false; (cx.parent as? ViewGroup)?.clipChildren = false
-            val t = (40 / diam).toInt()
-            cx.addView(ImageView(this).apply { setImageResource(res); scaleType = ImageView.ScaleType.FIT_XY }, FrameLayout.LayoutParams(d(t), d(t), Gravity.CENTER))
-        } }
         if (quadro != null) { fundo.setImageBitmap(quadro); fundo.visibility = View.VISIBLE; sombra.visibility = View.VISIBLE }
         val n = v.bannerNome.ifBlank { if (v.banner != null) "vídeo dela" else "" }
         if (n.isNotBlank() || v.liberados.isNotEmpty()) {
             chip.text = "🎬 " + (if (n.isNotBlank()) n else "sem banner") + (if (v.liberados.isNotEmpty()) "  ·  ${v.liberados.size} na biblioteca" else "")
             chip.visibility = View.VISIBLE
         }
-        if (v.moldura.isNotBlank()) { chip.text = (if (chip.visibility == View.VISIBLE) chip.text.toString() + "  ·  " else "") + "🖼 ${v.moldura}"; chip.visibility = View.VISIBLE }
     }
 
     private fun linhaConta(c: Fb.Conta): View {
@@ -610,7 +591,6 @@ class MainActivity : Activity() {
             Triple(iconeNivel(c), "Nível: Premium ${c.nivel}") { escolhePlano(c) },
             Triple("⏱", "Prazo: ${textoPrazo(c)}") { opcoesPrazo(c) }))
         grupo("VISUAL DO PERFIL", listOf(
-            Triple("🖼", "Moldura da foto") { escolheMoldura(c) },
             Triple("✨", "Adicionar banner na biblioteca") { escolheBannerPraDar(c) },
             Triple("🗑", "Tirar banner da biblioteca") { escolheBannerPraTirar(c) }))
         grupo("CONTATO", listOf(
