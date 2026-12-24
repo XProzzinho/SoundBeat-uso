@@ -118,9 +118,9 @@ object Fb {
                 val vence: Long /* 0 = vitalício */, val criadaEm: Long,
                 val visto: Long /* 0 = nunca */, val minutosUso: Long, val versao: String, val aparelho: String,
                 val nota: String /* anotação do dono */, val normal: Boolean = false /* plano normal (sem Premium) */,
-                val plano: String = "pro" /* "prata", "premium" (ouro) ou "pro" (diamante) */) {
-        val pro: Boolean get() = plano == "pro"
-        val nivel: String get() = when (plano) { "prata" -> "Prata"; "premium" -> "Ouro"; else -> "Diamante" }
+                val plano: String = "pro" /* "prata", "premium" (ouro) ou "pro" (diamante) ou "dev" (desenvolvedor) */) {
+        val pro: Boolean get() = plano == "pro" || plano == "dev"
+        val nivel: String get() = when (plano) { "prata" -> "Prata"; "premium" -> "Ouro"; "dev" -> "Dev"; else -> "Diamante" }
     }
 
     enum class Atividade { ATIVA, POUCO, PARADA }

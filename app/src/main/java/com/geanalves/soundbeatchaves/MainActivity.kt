@@ -281,7 +281,7 @@ class MainActivity : Activity() {
         addView(txt(nome, 11f, SOFT).apply { gravity = Gravity.CENTER })
     }
 
-    private fun iconeNivel(c: Fb.Conta) = when (c.plano) { "prata" -> "🥈"; "premium" -> "⭐"; else -> "💎" }
+    private fun iconeNivel(c: Fb.Conta) = when (c.plano) { "prata" -> "🥈"; "premium" -> "⭐"; "dev" -> "👨‍💻"; else -> "💎" }
     private fun textoPrazo(c: Fb.Conta) = when {
         c.normal && Fb.vencida(c) -> "Plano normal · o Premium acabou em ${Fb.data(c.vence)}"
         c.normal -> "Plano normal (sem Premium)"
@@ -639,7 +639,7 @@ class MainActivity : Activity() {
             l1.addView(txt(Fb.dataHora(r.quando), 11f, SOFT))
             card.addView(l1)
             card.addView(txt(r.texto, 15f, INK).apply { setPadding(0, d(8), 0, d(8)) })
-            val nv = when (r.nivel) { "prata" -> "🥈 Prata"; "ouro" -> "⭐ Ouro"; "diamante" -> "💎 Diamante"; else -> "Sem Premium" }
+            val nv = when (r.nivel) { "prata" -> "🥈 Prata"; "ouro" -> "⭐ Ouro"; "diamante" -> "💎 Diamante"; "dev" -> "👨‍💻 Dev"; else -> "Sem Premium" }
             card.addView(txt("${r.nome.ifBlank { r.email }} · $nv · v${r.versao}", 12f, SOFT))
             toque(card) {
                 val ops = arrayOf("👤  Abrir a conta dessa pessoa", "⧉  Copiar o texto", "🗑  Apagar o recado")
@@ -1423,6 +1423,7 @@ class MainActivity : Activity() {
         linhaTab("PRATA", "Acesso normal", "Não", Color.parseColor("#C9CDD3"), SOFT)
         linhaTab("OURO", "Tudo", "Não", Color.parseColor("#E9BC55"), SOFT)
         linhaTab("DIAMANTE", "Tudo", "Sim", AZUL, VERDE)
+        linhaTab("DEV", "Tudo + novidades em teste", "Sim", Color.parseColor("#4ADE80"), VERDE)
         linhaTab("SEM PREMIUM", "Sem selo, pula só 5 músicas", "Não", SOFT, SOFT)
         tab.addView(txt("O selo escrito PREMIUM muda de cor com o nível. O nível e o prazo você muda na página de cada pessoa, em Clientes.", 12.5f, SOFT).apply { setPadding(0, d(8), 0, 0) })
         conteudo.addView(tab, lp(-1, -2, 4))
@@ -1488,7 +1489,7 @@ class MainActivity : Activity() {
         acoes += "✏  Premium por quantos dias? (você digita)" to { digitaDias(c) }
         for ((dias, nome) in PRAZOS) acoes += "Mais $nome de Premium ($base)" to { confirmaRenovar(c, dias) }
         if (c.vence > 0 || c.normal) acoes += "⭐  Deixar Premium (vitalício)" to { confirmaRenovar(c, 0) }
-        acoes += "💎  Mudar nível (Prata, Ouro ou Diamante)" to { escolhePlano(c) }
+        acoes += "💎  Mudar nível (Prata, Ouro, Diamante ou Dev)" to { escolhePlano(c) }
         if (!c.normal) acoes += "✖  Tirar o Premium" to { confirmaTirar(c) }
         run {
             acoes += "✨  Adicionar banner à biblioteca dela" to { escolheBannerPraDar(c) }
@@ -1517,13 +1518,15 @@ class MainActivity : Activity() {
 
     /** Premium (tudo menos a TV) ou Premium Pro (tudo + SoundMusic TV). O prazo (dias ou vitalício) é à parte */
     private fun escolhePlano(c: Fb.Conta) {
-        val ops = arrayOf("🥈  Prata — selo prata, acesso normal", "⭐  Ouro — selo dourado, tudo menos o SoundMusic TV", "💎  Diamante — selo de diamante, tudo + SoundMusic TV")
+        val ops = arrayOf("🥈  Prata — selo prata, acesso normal", "⭐  Ouro — selo dourado, tudo menos o SoundMusic TV", "💎  Diamante — selo de diamante, tudo + SoundMusic TV",
+            "👨‍💻  Dev — selo verde, tudo do Diamante + Festa de Luzes")
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Plano de ${c.email}")
             .setItems(ops) { _, i ->
-                val plano = arrayOf("prata", "premium", "pro")[i]
+                val plano = arrayOf("prata", "premium", "pro", "dev")[i]
                 trabalha({ Fb.mudaPlano(c, plano) }) { e ->
                     if (e != null) aviso(e) else {
-                        aviso("Agora é Premium " + arrayOf("Prata", "Ouro", "Diamante")[i])
+                        aviso("Agora é Premium " + arrayOf("Prata", "Ouro", "Diamante", "Dev")[i])
+                        if (plano == "dev") aviso("O SoundMusic dessa pessoa precisa estar atualizado")
                         if (c.normal) aviso("Lembre de dar o prazo ou deixar vitalício, senão continua no plano normal")
                         contas = null; carrega()
                     }
